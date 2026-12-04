@@ -1,0 +1,420 @@
+# The PHP parity contract for this port. Format: the kit's parity/README.md.
+# Validate with `scripts/kit parity validate`; the README's parity table is generated from it.
+schema = 1
+
+[upstream]
+package = "vinkla/hashids"
+version = "14.0.0"
+commit = "76b31ac86114664bd9f9dbb20c61aeb04a014f70"     # the full commit SHA of that release
+license = "MIT"
+url = "https://github.com/vinkla/laravel-hashids"
+
+[fixtures]
+# The fixtures come from their owner, the Rust port of the same package. `scripts/kit parity sync`
+# copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
+count = 0
+source = "github.com/bowerbird-si/laravel-rust-hashids@0000000000000000000000000000000000000000:conformance/fixtures"
+path = "testdata/conformance"
+
+[parity]
+level = "partial"
+verified = 2026-12-04
+
+# The ability rows come from the owner: `scripts/kit parity sync` adds them as planned rows. Set each
+# row's status and tests for this port; the ids stay the owner's.
+
+[[ability]]
+id = "hashids.construct"
+upstream = "`new Hashids($salt = '', $minHashLength = 0, $alphabet = …)`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "hashids.construct.salt"
+upstream = "Salt normalisation (`mb_convert_encoding`, `mb_detect_encoding`)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.min-hash-length"
+upstream = "`$minHashLength`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.alphabet"
+upstream = "Default alphabet; duplicates removed, first wins"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.alphabet-short"
+upstream = "Fewer than 16 unique characters"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.alphabet-space"
+upstream = "Alphabet with a space"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.seps"
+upstream = "`cfhistuCFHISTU`, `SEP_DIV = 3.5` rebalancing"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.guards"
+upstream = "`GUARD_DIV = 12`; guards from the alphabet, or from the separators below 3 characters"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.math"
+upstream = "`MathInterface`, `Gmp`, `BCMath`; `RuntimeException` without either"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode"
+upstream = "`encode(...$numbers)`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "hashids.encode.array"
+upstream = "`encode([1, 2, 3])`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.numeric-string"
+upstream = "`encode('123')`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.empty"
+upstream = "`encode()`, `encode([])` return `''`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.invalid"
+upstream = "Negative, non-numeric, `null` return `''`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.coercion"
+upstream = "Floats and bools cast with `(string)`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.big"
+upstream = "Numbers above `PHP_INT_MAX` through GMP or BCMath"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.separator-saturate"
+upstream = "Native `%` saturates above `PHP_INT_MAX` (decision 1)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.min-hash-length"
+upstream = "Guards and the padding loop"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.hex"
+upstream = "`encodeHex($str)`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "hashids.encode.hex.invalid"
+upstream = "Non-hex or empty input returns `''`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.decode"
+upstream = "`decode($hash)`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "hashids.decode.invalid"
+upstream = "A non-canonical hash gives `[]`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.decode.empty"
+upstream = "`''` gives `[]`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.decode.trim"
+upstream = "`trim()` of `\" \\t\\n\\r\\0\\x0B\"` (decision 2)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.decode.big"
+upstream = "Values above `PHP_INT_MAX` come back as strings"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.decode.hex"
+upstream = "`decodeHex($hash)`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "hashids.decode.hex.no-marker"
+upstream = "No check of the marker nibble (decision 3)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.decode.hex.big-typeerror"
+upstream = "`dechex()` rejects a string (decision 3)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.shuffle"
+upstream = "Protected `shuffle($alphabet, $salt)` with its cache"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.hash"
+upstream = "Protected `hash($input, $alphabet)`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.unhash"
+upstream = "Protected `unhash($input, $alphabet)`, unknown character"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.multi-byte-split"
+upstream = "Protected `multiByteSplit()` (decision 4)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.interface"
+upstream = "`HashidsInterface`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.config.default"
+upstream = "`hashids.default` is `main`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.config.connections"
+upstream = "`hashids.connections`: `main`, `alternative`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.config.connection.salt"
+upstream = "`salt`, default `''`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.config.connection.length"
+upstream = "`length`, default `0`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.config.connection.alphabet"
+upstream = "`alphabet`, default library alphabet"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.config.connection.driver"
+upstream = "`driver` selects an extension resolver"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.config.merge"
+upstream = "`mergeConfigFrom` merges top-level keys"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.config.publish"
+upstream = "`vendor:publish` writes `config/hashids.php`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.factory.make"
+upstream = "`HashidsFactory::make(array $config)`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.factory.get-config"
+upstream = "`getConfig()` fills the defaults"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.factory.get-client"
+upstream = "`getClient()` calls `new Hashids(…)`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.connection"
+upstream = "`connection(?string $name = null)`; `null` or `''` is the default; cached"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.manager.reconnect"
+upstream = "`reconnect(?string $name)`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.disconnect"
+upstream = "`disconnect(?string $name)`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.connection-config"
+upstream = "`getConnectionConfig(?string $name)` adds `name`; \"Connection [x] not configured.\""
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.default-get"
+upstream = "`getDefaultConnection()`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.manager.default-set"
+upstream = "`setDefaultConnection($name)` writes the config"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.extend"
+upstream = "`extend($name, $resolver)` by name or by `driver`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.connections"
+upstream = "`getConnections()`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.config"
+upstream = "`getConfig()`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.factory"
+upstream = "`getFactory()`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.call"
+upstream = "`__call` forwards to the default connection"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.manager.create-connection"
+upstream = "`createConnection(array $config)`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.config-name"
+upstream = "`getConfigName()` is `hashids`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.provider.register"
+upstream = "`HashidsServiceProvider::register()`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.provider.boot"
+upstream = "`boot()` runs `setupConfig()`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.provider.factory"
+upstream = "Singleton `hashids.factory`, alias `HashidsFactory`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.provider.manager"
+upstream = "Singleton `hashids`, alias `HashidsManager`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.provider.connection"
+upstream = "Binding `hashids.connection`, alias `Hashids\\Hashids`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.provider.provides"
+upstream = "`provides()`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.provider.discovery"
+upstream = "Composer `extra.laravel.providers`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.facade"
+upstream = "`Facades\\Hashids`: `encode`, `decode`, `encodeHex`, `decodeHex`, `connection`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.facade.alias"
+upstream = "Composer `extra.laravel.aliases`"
+status = "planned"
+core = false
