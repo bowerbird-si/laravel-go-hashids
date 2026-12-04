@@ -8,4 +8,6 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ### Added
 
-- The package scaffold.
+- Encode and decode numbers, numbers of any size and hexadecimal strings, with the output of
+  hashids/hashids 5.0.2.
+- Named connections with a default connection, like the manager of vinkla/hashids.

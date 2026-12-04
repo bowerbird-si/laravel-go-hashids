@@ -1,0 +1,215 @@
+package hashids
+
+import (
+	"errors"
+	"log/slog"
+	"math/big"
+	"strings"
+	"testing"
+)
+
+func TestNewRejectsInvalidConfig(t *testing.T) {
+	// More than MaxAlphabetLength unique characters.
+	var long strings.Builder
+	for r := rune(0x21); r < 0x7f; r++ {
+		long.WriteRune(r)
+	}
+	for r := rune(0x100); r < rune(0x100+MaxAlphabetLength); r++ {
+		long.WriteRune(r)
+	}
+	tests := []struct {
+		name   string
+		config Config
+		want   error
+	}{
+		{"short alphabet", Config{Alphabet: "1234567890"}, nil},
+		{"short multibyte alphabet", Config{Alphabet: "áàãăâeéèêiíìĩoó"}, nil},
+		{"long alphabet", Config{Alphabet: long.String()}, nil},
+		{"space in alphabet", Config{Alphabet: "a cdefghijklmnopq"}, nil},
+		{"tab in alphabet", Config{Alphabet: "a\tcdefghijklmnopq"}, nil},
+		{"control in alphabet", Config{Alphabet: "a\x00cdefghijklmnopq"}, nil},
+		{"invalid UTF-8 alphabet", Config{Alphabet: "abcdefghijklmnop\xff"}, nil},
+		{"invalid UTF-8 salt", Config{Salt: "salt with \xff"}, nil},
+		{"line feed in salt", Config{Salt: "a\nb"}, nil},
+		{"negative MinLength", Config{MinLength: -1}, nil},
+		{"large MinLength", Config{MinLength: MaxMinLength + 1}, nil},
+		{"negative MaxBytes", Config{MaxBytes: -1}, nil},
+		{"large MaxBytes", Config{MaxBytes: MaxMaxBytes + 1}, nil},
+		{"MaxBytes below MinLength", Config{MinLength: 10, MaxBytes: 9}, nil},
+		{"MaxBytes below a padded hash", Config{MinLength: 100, MaxBytes: 100, Alphabet: "😀😁😂🤣😃😄😅😆😉😊😋😎😍😘🥰😗"}, nil},
+	}
+	for _, tt := range tests {
+		c, err := New(tt.config)
+		if !errors.Is(err, ErrInvalidOption) || c != nil {
+			t.Errorf("%s: New() = %v, %v; want ErrInvalidOption", tt.name, c, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "salt with") {
+			t.Errorf("%s: the error names the salt: %v", tt.name, err)
+		}
+	}
+
+	// PHP throws for a short alphabet and for a space; it accepts the others and misbehaves.
+	for _, config := range []Config{{Alphabet: "1234567890"}, {Alphabet: "a cdefghijklmnopq"}} {
+		if _, err := New(config); !errors.Is(err, ErrInvalidOption) {
+			t.Errorf("New(%v): %v", config, err)
+		}
+	}
+}
+
+func TestNewNormalizesConfig(t *testing.T) {
+	// PHP ignores a repeated character after its first use.
+	c, err := New(Config{Alphabet: "abcdefghijklmnopabcdefghijklmnop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := New(Config{Alphabet: "abcdefghijklmnop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := c.Encode(1, 2, 3)
+	if got != "ljflhe" {
+		t.Errorf("Encode with a repeated alphabet = %q", got)
+	}
+	if other, _ := want.Encode(1, 2, 3); other != got {
+		t.Errorf("the repeated alphabet changes the hash: %q against %q", other, got)
+	}
+	if got := c.Config(); got.Alphabet != "abcdefghijklmnop" || got.MaxBytes != DefaultMaxBytes {
+		t.Errorf("Config() = %v", got)
+	}
+	if got := new(Codec).Config(); got != (Config{}) {
+		t.Errorf("Config() on a value = %v", got)
+	}
+	defaults, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := defaults.Config(); got.Alphabet != DefaultAlphabet || got.MaxBytes != DefaultMaxBytes || got.Salt != "" || got.MinLength != 0 {
+		t.Errorf("Config() of the defaults = %v", got)
+	}
+	// A long salt costs nothing per number: only its first characters are read again.
+	long, _ := New(Config{Salt: "abcdef" + strings.Repeat("z", 500)})
+	if got := long.Config().Salt; got != "abcdef"+strings.Repeat("z", 500) {
+		t.Errorf("Config() changed the salt")
+	}
+}
+
+func TestNilAndZeroCodec(t *testing.T) {
+	var nilCodec *Codec
+	zeroCodec := &Codec{}
+	for _, c := range []*Codec{nilCodec, zeroCodec} {
+		checks := map[string]func() error{
+			"Encode":       func() error { _, err := c.Encode(1); return err },
+			"EncodeUint64": func() error { _, err := c.EncodeUint64(1); return err },
+			"EncodeBig":    func() error { _, err := c.EncodeBig(bigOne()); return err },
+			"EncodeHex":    func() error { _, err := c.EncodeHex("ff"); return err },
+			"Decode":       func() error { _, err := c.Decode("jR"); return err },
+			"DecodeUint64": func() error { _, err := c.DecodeUint64("jR"); return err },
+			"DecodeBig":    func() error { _, err := c.DecodeBig("jR"); return err },
+			"DecodeID":     func() error { _, err := c.DecodeID("jR"); return err },
+			"DecodeHex":    func() error { _, err := c.DecodeHex("jR"); return err },
+			"Config":       func() error { _ = c.Config(); return nil },
+			"String":       func() error { _ = c.String(); return nil },
+			"GoString":     func() error { _ = c.GoString(); return nil },
+			"LogValue":     func() error { _ = c.LogValue(); return nil },
+		}
+		for name, check := range checks {
+			if err := check(); !errors.Is(err, ErrInvalidOption) && err != nil {
+				t.Errorf("%s on a nil or zero Codec: %v", name, err)
+			}
+		}
+	}
+}
+
+func bigOne() *big.Int { return new(big.Int).SetInt64(1) }
+
+func TestEncodeErrors(t *testing.T) {
+	c, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Encode(); !errors.Is(err, ErrNoNumbers) {
+		t.Errorf("Encode(): %v", err)
+	}
+	if _, err := c.EncodeUint64(); !errors.Is(err, ErrNoNumbers) {
+		t.Errorf("EncodeUint64(): %v", err)
+	}
+	if _, err := c.EncodeBig(); !errors.Is(err, ErrNoNumbers) {
+		t.Errorf("EncodeBig(): %v", err)
+	}
+	if _, err := c.Encode(1, -1); !errors.Is(err, ErrInvalidNumber) {
+		t.Errorf("Encode(1, -1): %v", err)
+	}
+}
+
+func TestMaxBytes(t *testing.T) {
+	c, err := New(Config{MaxBytes: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Five numbers take ten characters and a number near 2^60 takes twelve.
+	for _, tt := range []struct {
+		numbers []int64
+		want    string
+	}{
+		{[]int64{1, 2, 3, 4, 5}, "ADf9h9i0sQ"},
+		{[]int64{1000000000000000000}, "glgmDqLP1n06"},
+	} {
+		if got, err := c.Encode(tt.numbers...); err != nil || got != tt.want {
+			t.Errorf("Encode(%v) = %q, %v; want %q", tt.numbers, got, err, tt.want)
+		}
+		if _, err := c.Decode(tt.want); err != nil {
+			t.Errorf("Decode(%q): %v", tt.want, err)
+		}
+	}
+	// Seven numbers take fourteen, which PHP encodes.
+	if _, err := c.Encode(1, 2, 3, 4, 5, 6, 7); !errors.Is(err, ErrTooLong) || errors.Is(err, ErrInvalidHash) {
+		t.Errorf("Encode of seven numbers: %v; want ErrTooLong", err)
+	}
+	_, err = c.Decode("R6frhPimsPtVuR")
+	if !errors.Is(err, ErrInvalidHash) || !errors.Is(err, ErrTooLong) {
+		t.Errorf("Decode of a hash beyond MaxBytes: %v", err)
+	}
+	if _, err := c.Decode(strings.Repeat("j", 1<<20)); !errors.Is(err, ErrTooLong) || !errors.Is(err, ErrInvalidHash) {
+		t.Errorf("Decode of a very long hash: %v", err)
+	}
+	// A short invalid hash is invalid, not too long.
+	_, err = c.Decode("ADf9h9i0s")
+	if !errors.Is(err, ErrInvalidHash) || errors.Is(err, ErrTooLong) {
+		t.Errorf("Decode of a short invalid hash: %v", err)
+	}
+	if _, err := c.EncodeHex(strings.Repeat("f", 73)); !errors.Is(err, ErrTooLong) {
+		t.Errorf("EncodeHex beyond MaxBytes: %v", err)
+	}
+}
+
+func TestDecodeID(t *testing.T) {
+	c, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.DecodeID("jR"); err != nil || got != 1 {
+		t.Fatalf(`DecodeID("jR") = %d, %v`, got, err)
+	}
+	for _, hash := range []string{"o2fXhV", "", "jR ", "xjR", "jr"} {
+		if got, err := c.DecodeID(hash); !errors.Is(err, ErrInvalidHash) || got != 0 {
+			t.Errorf("DecodeID(%q) = %d, %v; want ErrInvalidHash", hash, got, err)
+		}
+	}
+}
+
+func TestFormattingKeepsTheSaltOut(t *testing.T) {
+	config := Config{Salt: "a secret salt", MinLength: 8}
+	c, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{
+		config.String(), config.GoString(), config.LogValue().String(),
+		c.String(), c.GoString(), c.LogValue().String(),
+		slog.Any("config", config).Value.Resolve().String(), slog.Any("config", c).Value.Resolve().String(),
+	} {
+		if strings.Contains(text, "a secret") {
+			t.Errorf("%q names the salt", text)
+		}
+	}
+}
