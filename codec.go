@@ -137,19 +137,10 @@ func encodeBig(c *Codec, numbers []*big.Int) (string, error) {
 	var b strings.Builder
 	b.WriteRune(lottery)
 	count := 1
-	v, remainder := new(big.Int), new(big.Int)
 	var digits []int32
 	for i, n := range numbers {
 		c.chain(alphabet, prefix, lottery)
-		v.Set(n)
-		digits = digits[:0]
-		for {
-			v.QuoRem(v, base, remainder)
-			digits = append(digits, int32(remainder.Uint64()))
-			if v.Sign() == 0 {
-				break
-			}
-		}
+		digits = bigDigits(n, base, digits)
 		for j := len(digits) - 1; j >= 0; j-- {
 			b.WriteRune(alphabet[digits[j]])
 		}
@@ -257,7 +248,6 @@ func (c *Codec) DecodeBig(hash string) ([]*big.Int, error) {
 	alphabet := append([]rune(nil), c.alphabet...)
 	prefix := make([]rune, len(alphabet))
 	pos := make([]int32, len(alphabet))
-	digit := new(big.Int)
 
 	var numbers []*big.Int
 	start := 1
@@ -267,13 +257,8 @@ func (c *Codec) DecodeBig(hash string) ([]*big.Int, error) {
 		}
 		c.chain(alphabet, prefix, payload[0])
 		c.positions(alphabet, pos)
-		value := new(big.Int)
-		for _, r := range payload[start:i] {
-			value.Mul(value, base)
-			value.Add(value, digit.SetInt64(int64(pos[c.code(r)])))
-		}
+		numbers = append(numbers, spellValue(payload[start:i], base, func(r rune) int { return int(pos[c.code(r)]) }))
 		start = i + 1
-		numbers = append(numbers, value)
 	}
 	// PHP accepts a hash only when encoding its numbers gives it back.
 	if again, err := encodeBig(c, numbers); err != nil || again != hash {

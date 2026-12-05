@@ -12,8 +12,8 @@ url = "https://github.com/vinkla/laravel-hashids"
 [fixtures]
 # The fixtures come from their owner, the Rust port of the same package. `scripts/kit parity sync`
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
-count = 0
-source = "github.com/bowerbird-si/laravel-rust-hashids@0000000000000000000000000000000000000000:conformance/fixtures"
+count = 328
+source = "github.com/bowerbird-si/laravel-rust-hashids@c4f80c10194245927034247cc1dccf02068cdf3d:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]
@@ -416,5 +416,101 @@ core = true
 [[ability]]
 id = "laravel-hashids.facade.alias"
 upstream = "Composer `extra.laravel.aliases`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.salt.line-feed"
+upstream = "A salt with LF: `multiByteSplit()` glues LF to the previous scalar"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.min-hash-length.limits"
+upstream = "A negative value acts as 0; no upper bound"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.alphabet-encoding"
+upstream = "`mb_convert_encoding($alphabet, 'UTF-8', mb_detect_encoding($alphabet))`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.alphabet.whitespace-control"
+upstream = "Other whitespace and control characters are accepted (then break `decode` through `trim()`)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.construct.alphabet.max-length"
+upstream = "No upper bound on alphabet size"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.constants"
+upstream = "Public `Hashids::GUARD_DIV = 12` and `Hashids::SEP_DIV = 3.5`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.math.extension"
+upstream = "Protected `getMathExtension()`: GMP first, then BCMath, else `RuntimeException`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.encode.array-keys"
+upstream = "`foreach ($numbers as $i => $number)` uses the array's keys as `$i`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "hashids.shuffle.cache"
+upstream = "`$this->shuffledAlphabets[$key]` keeps every non-empty shuffle salt, without eviction"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.config.connections.alternative"
+upstream = "The shipped `'alternative' => ['salt' => 'your-salt-string', 'length' => 'your-length-integer']`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.construct"
+upstream = "`new HashidsManager(Repository $config, HashidsFactory $factory)` (inherited constructor); `ManagerInterface`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.connection.falsy-name"
+upstream = "`$name ?: $this->getDefaultConnection()`: `''` and `'0'` also mean the default"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.named-config"
+upstream = "Protected `getNamedConfig($type, $desc, $name)`: `Arr::get($data, $name)` with dot notation"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.manager.make-connection"
+upstream = "Protected `makeConnection(string $name)`: extension by name, then by `driver`, then `createConnection()`"
+status = "planned"
+core = false
+
+[[ability]]
+id = "laravel-hashids.facade.connection"
+upstream = "`Hashids::connection(string|null $name = null)`"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-hashids.facade.manager-methods"
+upstream = "Other public manager methods through the facade: `getDefaultConnection()`, `setDefaultConnection()`, `getConnections()`, `reconnect()`, …"
 status = "planned"
 core = false

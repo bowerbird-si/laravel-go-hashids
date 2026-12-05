@@ -1,5 +1,7 @@
 package hashids
 
+import "math/big"
+
 // shuffled is PHP's protected shuffle($alphabet, $salt): a Fisher-Yates pass that the salt
 // drives. It returns alphabet itself when the salt is empty.
 func shuffled(alphabet, salt []rune) []rune {
@@ -40,4 +42,30 @@ func (c *Codec) positions(alphabet []rune, pos []int32) {
 	for i, r := range alphabet {
 		pos[c.code(r)] = int32(i)
 	}
+}
+
+// bigDigits returns the digits of value in base, the last digit first, and leaves value alone:
+// PHP's protected hash($input, $alphabet) before the digits are spelled. It reuses out's space.
+func bigDigits(value, base *big.Int, out []int32) []int32 {
+	v, remainder := new(big.Int), new(big.Int)
+	v.Set(value)
+	out = out[:0]
+	for {
+		v.QuoRem(v, base, remainder)
+		out = append(out, int32(remainder.Uint64()))
+		if v.Sign() == 0 {
+			return out
+		}
+	}
+}
+
+// spellValue is PHP's protected unhash($input, $alphabet): the number the digits spell in base,
+// where position gives a digit's place in the alphabet.
+func spellValue(digits []rune, base *big.Int, position func(rune) int) *big.Int {
+	value, digit := new(big.Int), new(big.Int)
+	for _, r := range digits {
+		value.Mul(value, base)
+		value.Add(value, digit.SetInt64(int64(position(r))))
+	}
+	return value
 }
