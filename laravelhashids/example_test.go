@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/httptest"
 
 	"github.com/bowerbird-si/laravel-go-hashids"
 	"github.com/bowerbird-si/laravel-go-hashids/laravelhashids"
@@ -35,6 +36,41 @@ func Example() {
 	// Output:
 	// Z4UrtW
 	// [1 2 3]
+}
+
+func ExampleDecodeID() {
+	app, err := laravel.New(laravel.Options{
+		Config:   laraveltest.Config(),
+		Env:      config.NewEnv(map[string]string{"HASHIDS_SALT": "My Project"}),
+		Packages: []laravel.Package{laravelhashids.Package{}},
+		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/users/{user}", func(r *web.Request) *web.Response {
+				id, err := laravelhashids.DecodeID(r, r.PathValue("user"))
+				if err != nil {
+					return web.Abort(http.StatusNotFound)
+				}
+				// A hash is an id, not a permission: load the user and authorise the request here.
+				return web.Text(fmt.Sprintf("user %d", id))
+			})
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer app.Close()
+
+	for _, path := range []string{"/users/7lbrDq0", "/users/jR"} {
+		response := httptest.NewRecorder()
+		app.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code == http.StatusOK {
+			fmt.Println(path, response.Body)
+		} else {
+			fmt.Println(path, response.Code)
+		}
+	}
+	// Output:
+	// /users/7lbrDq0 user 4815162342
+	// /users/jR 404
 }
 
 func ExampleNew() {
