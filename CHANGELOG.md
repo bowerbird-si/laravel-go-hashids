@@ -11,3 +11,5 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 - Encode and decode numbers, numbers of any size and hexadecimal strings, with the output of
   hashids/hashids 5.0.2.
 - Named connections with a default connection, like the manager of vinkla/hashids.
+- A Laravel for Go package that installs the connections, reads `HASHIDS_*` variables and
+  resolves the connections from a request's context, like the facade of vinkla/hashids.
