@@ -17,500 +17,618 @@ source = "github.com/bowerbird-si/laravel-rust-hashids@c4f80c10194245927034247cc
 path = "testdata/conformance"
 
 [parity]
-level = "partial"
-verified = 2026-12-04
+level = "full"
+verified = 2026-12-05
 
 # The ability rows come from the owner: `scripts/kit parity sync` adds them as planned rows. Set each
 # row's status and tests for this port; the ids stay the owner's.
 
+
 [[ability]]
 id = "hashids.construct"
 upstream = "`new Hashids($salt = '', $minHashLength = 0, $alphabet = …)`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
 
 [[ability]]
 id = "hashids.construct.salt"
 upstream = "Salt normalisation (`mb_convert_encoding`, `mb_detect_encoding`)"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewNormalizesConfig"]
 
 [[ability]]
 id = "hashids.construct.min-hash-length"
 upstream = "`$minHashLength`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
 
 [[ability]]
 id = "hashids.construct.alphabet"
 upstream = "Default alphabet; duplicates removed, first wins"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewNormalizesConfig"]
 
 [[ability]]
 id = "hashids.construct.alphabet-short"
 upstream = "Fewer than 16 unique characters"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.construct.alphabet-space"
 upstream = "Alphabet with a space"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.construct.seps"
 upstream = "`cfhistuCFHISTU`, `SEP_DIV = 3.5` rebalancing"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.construct.guards"
 upstream = "`GUARD_DIV = 12`; guards from the alphabet, or from the separators below 3 characters"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
 
 [[ability]]
 id = "hashids.math"
 upstream = "`MathInterface`, `Gmp`, `BCMath`; `RuntimeException` without either"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Go uses integers and math/big. There are no math classes."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.encode"
 upstream = "`encode(...$numbers)`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
 
 [[ability]]
 id = "hashids.encode.array"
 upstream = "`encode([1, 2, 3])`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "fuzz_test.go::FuzzRoundTrip"]
 
 [[ability]]
 id = "hashids.encode.numeric-string"
 upstream = "`encode('123')`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Encode takes integers: parse a digit string with big.Int.SetString. Go reads it as a decimal, as BCMath does; with GMP, PHP reads a leading zero as an octal number."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.encode.empty"
 upstream = "`encode()`, `encode([])` return `''`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestEncodeErrors"]
 
 [[ability]]
 id = "hashids.encode.invalid"
 upstream = "Negative, non-numeric, `null` return `''`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestEncodeErrors"]
 
 [[ability]]
 id = "hashids.encode.coercion"
 upstream = "Floats and bools cast with `(string)`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Encode takes integers: a float or a boolean doesn't compile. PHP casts them with (string)."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.encode.big"
 upstream = "Numbers above `PHP_INT_MAX` through GMP or BCMath"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodeBig"]
 
 [[ability]]
 id = "hashids.encode.separator-saturate"
 upstream = "Native `%` saturates above `PHP_INT_MAX` (decision 1)"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestSeparatorAboveMaxInt64", "hashids_test.go::TestEncodeBig"]
 
 [[ability]]
 id = "hashids.encode.min-hash-length"
 upstream = "Guards and the padding loop"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
 
 [[ability]]
 id = "hashids.encode.hex"
 upstream = "`encodeHex($str)`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestHexPHPVectors"]
 
 [[ability]]
 id = "hashids.encode.hex.invalid"
 upstream = "Non-hex or empty input returns `''`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeHexIsStrict"]
 
 [[ability]]
 id = "hashids.decode"
 upstream = "`decode($hash)`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
 
 [[ability]]
 id = "hashids.decode.invalid"
 upstream = "A non-canonical hash gives `[]`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeRejectsInvalidHashes", "fuzz_test.go::FuzzDecode"]
 
 [[ability]]
 id = "hashids.decode.empty"
 upstream = "`''` gives `[]`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeRejectsInvalidHashes"]
 
 [[ability]]
 id = "hashids.decode.trim"
 upstream = "`trim()` of `\" \\t\\n\\r\\0\\x0B\"` (decision 2)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Whitespace around a hash makes it invalid. PHP trims it first, and with such a character in the alphabet it can't decode its own hashes."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.decode.big"
 upstream = "Values above `PHP_INT_MAX` come back as strings"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodeBig"]
 
 [[ability]]
 id = "hashids.decode.hex"
 upstream = "`decodeHex($hash)`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestHexPHPVectors"]
 
 [[ability]]
 id = "hashids.decode.hex.no-marker"
 upstream = "No check of the marker nibble (decision 3)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "DecodeHex accepts only a hash EncodeHex produced. PHP drops each number's first hex digit without checking it was the marker."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.decode.hex.big-typeerror"
 upstream = "`dechex()` rejects a string (decision 3)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "DecodeHex returns ErrInvalidHash for numbers that didn't come from EncodeHex. PHP throws TypeError when one is above PHP_INT_MAX."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.shuffle"
 upstream = "Protected `shuffle($alphabet, $salt)` with its cache"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.hash"
 upstream = "Protected `hash($input, $alphabet)`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.unhash"
 upstream = "Protected `unhash($input, $alphabet)`, unknown character"
-status = "planned"
+status = "covered"
 core = false
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.multi-byte-split"
 upstream = "Protected `multiByteSplit()` (decision 4)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Go works on runes and has no splitter to fail. PHP's splitter can't split at a line feed."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.interface"
 upstream = "`HashidsInterface`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["example_test.go::ExampleCodec_Encode", "example_test.go::ExampleCodec_Decode", "example_test.go::ExampleCodec_EncodeHex", "fuzz_test.go::FuzzRoundTrip"]
 
 [[ability]]
 id = "laravel-hashids.config.default"
 upstream = "`hashids.default` is `main`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.config.connections"
 upstream = "`hashids.connections`: `main`, `alternative`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestCodeConfiguration"]
 
 [[ability]]
 id = "laravel-hashids.config.connection.salt"
 upstream = "`salt`, default `''`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestEnvironment"]
 
 [[ability]]
 id = "laravel-hashids.config.connection.length"
 upstream = "`length`, default `0`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestEnvironment", "laravelhashids/laravelhashids_test.go::TestEnvironmentErrors"]
 
 [[ability]]
 id = "laravel-hashids.config.connection.alphabet"
 upstream = "`alphabet`, default library alphabet"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestEnvironment"]
 
 [[ability]]
 id = "laravel-hashids.config.connection.driver"
 upstream = "`driver` selects an extension resolver"
-status = "planned"
+status = "diverged"
 core = false
+reason = "A driver key has no meaning: Go has no extension resolvers. PHP's driver selects one registered with extend()."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.config.merge"
 upstream = "`mergeConfigFrom` merges top-level keys"
-status = "planned"
+status = "covered"
 core = false
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestCodeConfiguration"]
 
 [[ability]]
 id = "laravel-hashids.config.publish"
 upstream = "`vendor:publish` writes `config/hashids.php`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "There is no config file to publish: the connections come from the environment and from code."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.factory.make"
 upstream = "`HashidsFactory::make(array $config)`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManagerConfig"]
 
 [[ability]]
 id = "laravel-hashids.factory.get-config"
 upstream = "`getConfig()` fills the defaults"
-status = "planned"
+status = "covered"
 core = false
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "config_test.go::TestNewNormalizesConfig"]
 
 [[ability]]
 id = "laravel-hashids.factory.get-client"
 upstream = "`getClient()` calls `new Hashids(…)`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.connection"
 upstream = "`connection(?string $name = null)`; `null` or `''` is the default; cached"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.reconnect"
 upstream = "`reconnect(?string $name)`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Connections are immutable and built once, when the application starts; there is nothing to reconnect."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.disconnect"
 upstream = "`disconnect(?string $name)`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Connections are immutable and built once, when the application starts; there is nothing to disconnect."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.connection-config"
 upstream = "`getConnectionConfig(?string $name)` adds `name`; \"Connection [x] not configured.\""
-status = "planned"
+status = "covered"
 core = false
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.default-get"
 upstream = "`getDefaultConnection()`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.default-set"
 upstream = "`setDefaultConnection($name)` writes the config"
-status = "planned"
+status = "diverged"
 core = false
+reason = "WithDefault returns another manager and the application's manager doesn't change. PHP writes the default into its config."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.extend"
 upstream = "`extend($name, $resolver)` by name or by `driver`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "No runtime extensions: connections are configured in code before the application starts."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.connections"
 upstream = "`getConnections()`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Names lists every configured connection, all built when the application starts. PHP lists the connections used so far."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.config"
 upstream = "`getConfig()`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Config returns a copy of the connections' settings, not PHP's live config repository."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.factory"
 upstream = "`getFactory()`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The factory is hashids.New; no factory object is registered."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.call"
 upstream = "`__call` forwards to the default connection"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.create-connection"
 upstream = "`createConnection(array $config)`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["manager_test.go::TestManagerConfig", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.config-name"
 upstream = "`getConfigName()` is `hashids`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The config key hashids has no counterpart: the settings are the HASHIDS_* variables and the code's ManagerConfig."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.provider.register"
 upstream = "`HashidsServiceProvider::register()`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/laravelhashids_test.go::TestDefaultInstall", "laravelhashids/laravelhashids_test.go::TestInstallingTwiceFails"]
 
 [[ability]]
 id = "laravel-hashids.provider.boot"
 upstream = "`boot()` runs `setupConfig()`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.provider.factory"
 upstream = "Singleton `hashids.factory`, alias `HashidsFactory`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "No factory is registered with the application: hashids.New is the factory."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.provider.manager"
 upstream = "Singleton `hashids`, alias `HashidsManager`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.provider.connection"
 upstream = "Binding `hashids.connection`, alias `Hashids\\Hashids`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.provider.provides"
 upstream = "`provides()`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Go has no deferred providers."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.provider.discovery"
 upstream = "Composer `extra.laravel.providers`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The package is listed in laravel.Options.Packages; there is no Composer discovery."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.facade"
 upstream = "`Facades\\Hashids`: `encode`, `decode`, `encodeHex`, `decodeHex`, `connection`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/example_test.go::Example", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.facade.alias"
 upstream = "Composer `extra.laravel.aliases`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The functions live in the laravelhashids package: import it under any name."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "hashids.construct.salt.line-feed"
 upstream = "A salt with LF: `multiByteSplit()` glues LF to the previous scalar"
-status = "planned"
+status = "diverged"
 core = false
+reason = "A salt with a line feed is rejected. PHP's character splitter can't split at a line feed, so its hashes depend on a regular-expression defect and some salts crash with ValueError."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.construct.min-hash-length.limits"
 upstream = "A negative value acts as 0; no upper bound"
-status = "planned"
+status = "diverged"
 core = false
+reason = "MinLength is 0 to 1024. PHP has no upper bound, and a negative value pads nothing."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.construct.alphabet-encoding"
 upstream = "`mb_convert_encoding($alphabet, 'UTF-8', mb_detect_encoding($alphabet))`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Salt and alphabet must be valid UTF-8. PHP guesses the encoding of other bytes and replaces them."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.construct.alphabet.whitespace-control"
 upstream = "Other whitespace and control characters are accepted (then break `decode` through `trim()`)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "An alphabet with whitespace or a control character is rejected. PHP accepts it, and a hash that ends with such a character then fails to decode."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.construct.alphabet.max-length"
 upstream = "No upper bound on alphabet size"
-status = "planned"
+status = "diverged"
 core = false
+reason = "At most 256 unique characters, which bounds the work a hash can cause. PHP has no limit."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.constants"
 upstream = "Public `Hashids::GUARD_DIV = 12` and `Hashids::SEP_DIV = 3.5`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "GUARD_DIV (12) and SEP_DIV (3.5) are steps of the algorithm, not part of the Go API. The construct fixtures show the separators and guards they give."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.math.extension"
 upstream = "Protected `getMathExtension()`: GMP first, then BCMath, else `RuntimeException`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Nothing to select or install: Go needs no extension."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.encode.array-keys"
 upstream = "`foreach ($numbers as $i => $number)` uses the array's keys as `$i`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Encode takes a variadic list, so positions are always the indices. PHP uses the array's keys."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.shuffle.cache"
 upstream = "`$this->shuffledAlphabets[$key]` keeps every non-empty shuffle salt, without eviction"
-status = "planned"
+status = "diverged"
 core = false
+reason = "No cache: every shuffle is computed again, in a few hundred operations, so untrusted input can't grow memory."
+tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "laravel-hashids.config.connections.alternative"
 upstream = "The shipped `'alternative' => ['salt' => 'your-salt-string', 'length' => 'your-length-integer']`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Only main is shipped. PHP's example alternative connection has a placeholder length that throws TypeError."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.construct"
 upstream = "`new HashidsManager(Repository $config, HashidsFactory $factory)` (inherited constructor); `ManagerInterface`"
-status = "planned"
+status = "covered"
 core = false
+tests = ["manager_test.go::TestManagerConfig", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.connection.falsy-name"
 upstream = "`$name ?: $this->getDefaultConnection()`: `''` and `'0'` also mean the default"
-status = "planned"
+status = "diverged"
 core = false
+reason = "An empty name selects the default connection and \"0\" is a connection name. PHP's ?: reads \"0\" as the default too."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.named-config"
 upstream = "Protected `getNamedConfig($type, $desc, $name)`: `Arr::get($data, $name)` with dot notation"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Connection names are literal. PHP reads a name with a dot as a path into nested config."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.manager.make-connection"
 upstream = "Protected `makeConnection(string $name)`: extension by name, then by `driver`, then `createConnection()`"
-status = "planned"
+status = "diverged"
 core = false
+reason = "No extension resolvers: each connection is built from its own config when the application starts."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
 
 [[ability]]
 id = "laravel-hashids.facade.connection"
 upstream = "`Hashids::connection(string|null $name = null)`"
-status = "planned"
+status = "covered"
 core = true
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.facade.manager-methods"
 upstream = "Other public manager methods through the facade: `getDefaultConnection()`, `setDefaultConnection()`, `getConnections()`, `reconnect()`, …"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The package functions cover encode, decode, encodeHex, decodeHex and connection. The other manager methods are reached through From."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]

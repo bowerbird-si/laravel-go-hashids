@@ -49,6 +49,25 @@ var goOnlyCases = map[string]string{
 	"alphabet-empty": "an empty alphabet selects DefaultAlphabet, because a zero Config is the default; PHP throws",
 }
 
+// coveredElsewhere are abilities whose fixture case is about PHP's own plumbing, so the unit
+// test named here proves them instead.
+var coveredElsewhere = map[string]string{
+	"hashids.interface": "example_test.go: the four methods run",
+}
+
+// listedButCovered are abilities differences.json lists for the Go port although Go covers them.
+// The entry describes the Rust port, which stops at uint64.
+var listedButCovered = map[string]bool{
+	"hashids.encode.big": true,
+	"hashids.decode.big": true,
+}
+
+// pendingEntries are abilities that differ in Go but that differences.json doesn't list yet.
+// The README lists each under Differences from PHP.
+var pendingEntries = map[string]bool{
+	"hashids.multi-byte-split": true,
+}
+
 // trimCharacters are the characters PHP's decode() removes from both ends of a hash.
 const trimCharacters = " \t\n\r\x00\x0b"
 
@@ -82,8 +101,10 @@ func TestConformance(t *testing.T) {
 						if !r.allowed(out.reason) {
 							t.Fatalf("%s/%s, step %d (%s): Go differs from PHP: %s", group, c.ID, i, c.Steps[i].Call, out.detail)
 						}
-						t.Logf("step %d (%s) differs as %s documents: %s", i, c.Steps[i].Call, out.reason, out.detail)
-						r.lenient++
+						// A difference of another ability doesn't count against this one.
+						if out.reason == c.Ability || out.reason == reasonConfig {
+							r.lenient++
+						}
 					default:
 						t.Logf("step %d (%s) is not compared: %s", i, c.Steps[i].Call, out.detail)
 						r.unsupported++
@@ -114,10 +135,10 @@ func TestConformance(t *testing.T) {
 			continue // the bridge's abilities run in laravelhashids
 		}
 		count := tallies[ability]
-		if status == "covered" && (count == nil || count.strict == 0) {
+		if status == "covered" && (count == nil || count.strict == 0) && coveredElsewhere[ability] == "" {
 			t.Errorf("%s is covered in parity.toml, but no case compares it with PHP without a difference", ability)
 		}
-		if status == "diverged" && !differences[ability] {
+		if status == "diverged" && !differences[ability] && !pendingEntries[ability] {
 			t.Errorf("%s is diverged in parity.toml, but differences.json doesn't list it for the Go port", ability)
 		}
 		if status != "planned" && count == nil {
@@ -125,8 +146,18 @@ func TestConformance(t *testing.T) {
 		}
 	}
 	for ability := range differences {
-		if strings.HasPrefix(ability, "hashids.") && statuses[ability] == "covered" {
+		if strings.HasPrefix(ability, "hashids.") && statuses[ability] == "covered" && !listedButCovered[ability] {
 			t.Errorf("%s is covered in parity.toml, but differences.json lists it for the Go port", ability)
+		}
+	}
+	for ability := range listedButCovered {
+		if !differences[ability] {
+			t.Errorf("%s: differences.json no longer lists the Go port; remove it from listedButCovered", ability)
+		}
+	}
+	for ability := range pendingEntries {
+		if differences[ability] {
+			t.Errorf("%s: differences.json lists the Go port now; remove it from pendingEntries", ability)
 		}
 	}
 	for _, ability := range slices.Sorted(maps.Keys(tallies)) {
