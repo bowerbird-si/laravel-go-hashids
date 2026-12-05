@@ -334,7 +334,6 @@ type bridge struct {
 	lenient       int
 	unsupported   int
 	broken        string          // a call without a Go equivalent that later steps build on
-	reset         string          // the ability that documents why instances differ after a reconnect
 	emptyAlphabet map[string]bool // connections configured with an empty alphabet
 }
 
