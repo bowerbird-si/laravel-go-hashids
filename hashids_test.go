@@ -334,3 +334,27 @@ func TestDecodeRejectsInvalidHashes(t *testing.T) {
 		t.Fatalf(`Decode("zgY") = %v, %v`, got, err)
 	}
 }
+
+// A decode error may be logged, so it must not carry the hash a client sent.
+func TestDecodeErrorsOmitTheHash(t *testing.T) {
+	c, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const hash = "jRk5l5mOnRxQz1"
+	for name, decode := range map[string]func() error{
+		"Decode":       func() error { _, err := c.Decode(hash); return err },
+		"DecodeUint64": func() error { _, err := c.DecodeUint64(hash); return err },
+		"DecodeBig":    func() error { _, err := c.DecodeBig(hash); return err },
+		"DecodeID":     func() error { _, err := c.DecodeID(hash); return err },
+		"DecodeHex":    func() error { _, err := c.DecodeHex(hash); return err },
+	} {
+		if err := decode(); !errors.Is(err, ErrInvalidHash) || strings.Contains(err.Error(), hash) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	long := hash + strings.Repeat("k", 5000)
+	if _, err := c.Decode(long); !errors.Is(err, ErrTooLong) || strings.Contains(err.Error(), "kk") {
+		t.Errorf("Decode of a hash beyond MaxBytes: %v", err)
+	}
+}
