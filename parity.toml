@@ -13,7 +13,7 @@ url = "https://github.com/vinkla/laravel-hashids"
 # The fixtures come from their owner, the Rust port of the same package. `scripts/kit parity sync`
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
 count = 328
-source = "github.com/bowerbird-si/laravel-rust-hashids@c4f80c10194245927034247cc1dccf02068cdf3d:conformance/fixtures"
+source = "github.com/bowerbird-si/laravel-rust-hashids@0889b9a06ba8170218d77a8e47b965181dceb6f5:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]

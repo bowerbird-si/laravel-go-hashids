@@ -113,7 +113,30 @@ func (r *run) encode(s fixtureStep) outcome {
 		return r.difference("PHP hashes input Go's arguments can't hold")
 	}
 	got, err := c.EncodeBig(values...)
-	return r.compareString(s, got, err)
+	out := r.compareString(s, got, err)
+	if out.kind == different && leadingZero(s.Args) {
+		// Go reads a digit string as a decimal. With GMP, PHP reads a leading zero as an octal
+		// number and rejects "08": differences.json lists that under hashids.encode.numeric-string.
+		return outcome{kind: different, reason: "hashids.encode.numeric-string", detail: out.detail}
+	}
+	return out
+}
+
+// leadingZero reports whether an argument is a digit string that starts with a zero.
+func leadingZero(args []any) bool {
+	for _, arg := range args {
+		switch v := arg.(type) {
+		case string:
+			if len(v) > 1 && v[0] == '0' {
+				return true
+			}
+		case []any:
+			if leadingZero(v) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // numbers maps PHP's arguments to numbers. A lone array is PHP's encode([1, 2, 3]). The kind is
