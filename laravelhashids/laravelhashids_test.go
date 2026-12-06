@@ -70,12 +70,13 @@ func TestDefaultInstall(t *testing.T) {
 	if got, err := laravelhashids.DecodeHex(ctx, "wpVL4j9g"); err != nil || got != "deadbeef" {
 		t.Errorf("DecodeHex = %q, %v", got, err)
 	}
+	// Each handle is a copy, so they are compared as connections.
 	main, err := laravelhashids.Connection(ctx, "")
-	if err != nil || main != m.Default() {
-		t.Errorf(`Connection("") = %v, %v`, main, err)
+	if err != nil || main == nil || main.Config() != m.Default().Config() {
+		t.Errorf(`Connection("") = %v, %v; want the default connection`, main, err)
 	}
-	if named, err := laravelhashids.Connection(ctx, "main"); err != nil || named != main {
-		t.Errorf(`Connection("main") = %v, %v`, named, err)
+	if named, err := laravelhashids.Connection(ctx, "main"); err != nil || named == nil || named.Config() != main.Config() {
+		t.Errorf(`Connection("main") = %v, %v; want the same connection`, named, err)
 	}
 	if _, err := laravelhashids.Connection(ctx, "nope"); !errors.Is(err, hashids.ErrUnknownConnection) {
 		t.Errorf(`Connection("nope") = %v`, err)

@@ -522,3 +522,28 @@ func TestBigDigits(t *testing.T) {
 		}
 	}
 }
+
+// PHP takes a numeric string as a number. Go has no string overload: the digit string is parsed
+// first, and a decimal with a leading zero is still a decimal.
+func TestDigitStringsAreParsedAsDecimal(t *testing.T) {
+	c, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		digits string
+		number int64
+	}{{"123", 123}, {"00123", 123}, {"0", 0}} {
+		n, ok := new(big.Int).SetString(tt.digits, 10)
+		if !ok {
+			t.Fatalf("%q doesn't parse", tt.digits)
+		}
+		got, err := c.EncodeBig(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want, _ := c.Encode(tt.number); got != want {
+			t.Errorf("EncodeBig(SetString(%q)) = %q; Encode(%d) gives %q", tt.digits, got, tt.number, want)
+		}
+	}
+}

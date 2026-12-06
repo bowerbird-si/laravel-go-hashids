@@ -17,6 +17,9 @@ import (
 // An empty call returns ErrNoNumbers and a negative number returns ErrInvalidNumber; PHP returns
 // "" for both. A hash longer than Config.MaxBytes returns ErrTooLong.
 func (c *Codec) Encode(numbers ...int64) (string, error) {
+	if !c.ready() {
+		return "", ErrInvalidOption
+	}
 	for _, n := range numbers {
 		if n < 0 {
 			return "", fmt.Errorf("%w: %d", ErrInvalidNumber, n)
@@ -115,16 +118,18 @@ func encodeBig(c *Codec, numbers []*big.Int) (string, error) {
 	// A lower bound on the hash's length in characters, so an oversized input is refused before
 	// any work: every number takes at least one digit, a digit holds at most 8 bits because an
 	// alphabet has at most 256 characters, every number but the last adds a separator, and the
-	// lottery character is one more.
-	minimum := 1
+	// lottery character is one more. Each number is checked against what is left of the budget,
+	// so that a long list can't wrap the sum.
+	budget := c.maxBytes
 	for _, n := range numbers {
-		minimum += 2
+		cost := 2
 		if bits := n.BitLen(); bits > 1 {
-			minimum += (bits - 1) / 8
+			cost += (bits - 1) / 8
 		}
-	}
-	if minimum-1 > c.maxBytes {
-		return "", ErrTooLong
+		if cost > budget {
+			return "", ErrTooLong
+		}
+		budget -= cost
 	}
 
 	base := new(big.Int).SetInt64(int64(len(c.alphabet)))
@@ -201,9 +206,11 @@ func (c *Codec) pad(hash []rune, alphabet []rune, sum uint64) string {
 //
 // A hash decodes only as it is: whitespace around it makes it invalid, and so does any change
 // that makes it a string this Codec would not produce. That doesn't vouch for the number: a
-// changed character can be the valid hash of another number, and another Codec with the same
-// settings gives the same hashes. Every error matches ErrInvalidHash. A number above
-// math.MaxInt64 matches ErrOutOfRange too; use DecodeUint64 or DecodeBig for those.
+// changed character can be the valid hash of another number, and a Codec with another MinLength
+// but the same salt and alphabet accepts every hash that is long enough for both. Every error a
+// built Codec returns for a hash matches ErrInvalidHash; on a nil or zero Codec the method
+// answers ErrInvalidOption. A number above math.MaxInt64 matches ErrOutOfRange too; use
+// DecodeUint64 or DecodeBig for those.
 func (c *Codec) Decode(hash string) ([]int64, error) {
 	values, err := c.DecodeUint64(hash)
 	if err != nil {
@@ -264,6 +271,11 @@ func (c *Codec) DecodeBig(hash string) ([]*big.Int, error) {
 		if i < len(payload) && c.code(payload[i]) < len(alphabet) {
 			continue
 		}
+		if i == start {
+			// No digit between the lottery character or a separator and the next one. Encode
+			// writes a digit for every number, so the hash can't be one of this Codec's.
+			return nil, ErrInvalidHash
+		}
 		c.chain(alphabet, prefix, payload[0])
 		c.positions(alphabet, pos)
 		numbers = append(numbers, spellValue(payload[start:i], base, func(r rune) int { return int(pos[c.code(r)]) }))
@@ -294,6 +306,9 @@ func (c *Codec) decode64(hash string) ([]uint64, error) {
 	for i := 1; i <= len(payload); i++ {
 		if i < len(payload) && c.code(payload[i]) < int(base) {
 			continue
+		}
+		if i == start {
+			return nil, ErrInvalidHash // an empty number: see DecodeBig
 		}
 		c.chain(alphabet, prefix, payload[0])
 		c.positions(alphabet, pos)

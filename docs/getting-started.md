@@ -9,7 +9,8 @@ go get github.com/bowerbird-si/laravel-go-hashids@main
 ```
 
 The package is a pre-release; it installs from the main branch until its first release. It needs Go 1.27
-and imports only the standard library.
+and imports only the standard library. It builds on 32-bit platforms too; the `laravelhashids` package adds
+the framework, which needs a 64-bit platform.
 
 ```go
 import "github.com/bowerbird-si/laravel-go-hashids"
@@ -52,8 +53,8 @@ hash, err = c.Encode(0)        // "gY"
 hash, err = c.Encode(1, 2, 3)  // "o2fXhV"
 ```
 
-One hash can hold several numbers. The same settings always give the same hash, and different settings
-give different hashes:
+One hash can hold several numbers. The same settings always give the same hash, and other settings give
+other hashes, as a rule:
 
 | Config | Call | Hash |
 | --- | --- | --- |
@@ -76,9 +77,11 @@ id, err := c.DecodeID("jR")        // 1
 Use `DecodeID` for a hash of exactly one number, such as a route parameter: a hash of no number or of
 several numbers is an error.
 
-A hash is checked strictly. It must be exactly a hash this codec makes: a changed character, a hash made
-with other settings, or whitespace around it (`"  jR  "`) is an error. Every decode error matches
-`hashids.ErrInvalidHash`:
+A hash decodes only when it is exactly a hash this codec makes. Whitespace around it (`"  jR  "`) is an
+error, and so is a hash made with another salt or alphabet. That doesn't make every changed hash invalid: a
+changed character can be the valid hash of another number, and settings that only add padding, such as a
+larger `MinLength`, accept every hash that was already long enough. Every hash a codec rejects is an error
+that matches `hashids.ErrInvalidHash`:
 
 ```go
 id, err := c.DecodeID(r.PathValue("order"))
@@ -139,21 +142,25 @@ hash, _ = c.EncodeHex("507f1f77bcf86cd799439011")   // "y42LW46J9luq3Xq9XMly"
 
 | Error | When |
 | --- | --- |
-| `ErrInvalidOption` | `New` or `NewManager` can't use a setting; a method is called on a nil or zero `Codec` |
+| `ErrInvalidOption` | `New` or `NewManager` can't use a setting; a method is called on a nil or zero `Codec` or `Manager` |
 | `ErrNoNumbers` | `Encode` with no numbers |
 | `ErrInvalidNumber` | A negative number, or a nil `*big.Int` |
 | `ErrInvalidHex` | `EncodeHex` of an empty or non-hexadecimal string |
 | `ErrTooLong` | A hash longer than `Config.MaxBytes` |
-| `ErrInvalidHash` | Every decode error |
+| `ErrInvalidHash` | Every hash a decoder rejects |
 | `ErrOutOfRange` | A valid hash holds a number too large for the requested type |
 | `ErrUnknownConnection` | A connection name that isn't configured ([Connections](connections.md)) |
 
-Match them with `errors.Is`.
+Match them with `errors.Is`. A nil or zero `Codec` answers `ErrInvalidOption`, and a `Manager` without its
+default connection `ErrUnknownConnection`, from its decode methods too. Those errors don't match
+`ErrInvalidHash`, so a handler can tell a bad hash from a configuration mistake.
 
 ## Keep the salt out of logs
 
-`Config`, `Codec` and `Manager` print and log (`fmt`, `log/slog`) without the salt. `Config.Salt` is still
-an exported field, so code that marshals the struct, for example with `encoding/json`, writes it out.
+`Config`, `Codec`, `Manager` and `ManagerConfig` print and log (`fmt`, `log/slog`) without the salt.
+`encoding/json` refuses to write a `Config`, alone or in a map, because the JSON would carry the salt; it
+still reads one. `Config.Salt` is an exported field, so code that reads the field, or serialises the struct
+another way, writes it out.
 
 ## Next
 

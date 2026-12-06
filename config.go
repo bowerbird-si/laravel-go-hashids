@@ -1,6 +1,7 @@
 package hashids
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -43,6 +44,13 @@ func (c Config) LogValue() slog.Value {
 // salt.
 func (c Config) Format(f fmt.State, verb rune) {
 	describe(f, verb, c.String(), c.GoString())
+}
+
+// MarshalJSON refuses to write a Config: JSON of a config would carry the salt, into a log line
+// or a response. Unmarshal reads one, so a Config can come from JSON; it just can't be written
+// back. Print or log the Config instead, which leaves the salt out.
+func (Config) MarshalJSON() ([]byte, error) {
+	return nil, errors.New("hashids: a Config holds the salt and is not marshalled to JSON")
 }
 
 // Codec encodes non-negative integers as short, reversible strings: PHP's Hashids\Hashids.

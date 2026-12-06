@@ -448,7 +448,7 @@ func (b *bridge) call(s fixtureStep) outcome {
 			return b.connectionRefused(s, name, err)
 		}
 		if facade {
-			if named, err := laravelhashids.Connection(b.ctx, name); err != nil || named != c {
+			if named, err := laravelhashids.Connection(b.ctx, name); err != nil || !sameConnection(named, c) {
 				return b.difference(reasonNone, "Connection doesn't answer the manager's connection")
 			}
 		}
@@ -458,66 +458,146 @@ func (b *bridge) call(s fixtureStep) outcome {
 		if kind != "" {
 			return outcome{kind: unmatched, detail: "encode of " + kind + " input"}
 		}
-		c, err := b.connection("")
-		if err != nil {
+		if _, err := b.connection(""); err != nil {
 			return b.refused(s, err)
 		}
 		return b.compareString(s, func() (string, error) {
+			m := b.manager
 			if facade {
-				if ints, ok := toInt64s(values); ok {
+				m = laravelhashids.From(b.ctx)
+			}
+			// PHP has one encode for any size. The Go method compared is the narrowest that holds
+			// every number: the Manager's, or the facade function, or the manager the facade
+			// hands out with From beyond uint64.
+			switch width(values) {
+			case widthInt64:
+				if facade {
+					ints, _ := toInt64s(values)
 					return laravelhashids.Encode(b.ctx, ints...)
 				}
+				ints, _ := toInt64s(values)
+				return m.Encode(ints...)
+			case widthUint64:
+				if facade {
+					return laravelhashids.EncodeUint64(b.ctx, toUint64s(values)...)
+				}
+				return m.EncodeUint64(toUint64s(values)...)
+			default:
+				return m.EncodeBig(values...)
 			}
-			return c.EncodeBig(values...)
 		})
 	case "decode":
 		hash, ok := b.argumentText(args[0])
 		if !ok {
 			return unsupported("decode")
 		}
-		c, err := b.connection("")
-		if err != nil {
+		if _, err := b.connection(""); err != nil {
 			return b.refused(s, err)
 		}
+		// The width follows PHP's answer: the method that can hold it is the one compared.
+		want := b.phpAnswer(s)
+		m := b.manager
+		if facade {
+			m = laravelhashids.From(b.ctx)
+		}
 		return b.compareNumbers(s, hash, func() ([]*big.Int, error) {
-			if facade {
-				if ints, err := laravelhashids.Decode(b.ctx, hash); err == nil {
-					return toBig(ints), nil
+			switch width(want) {
+			case widthInt64:
+				if facade {
+					ints, err := laravelhashids.Decode(b.ctx, hash)
+					return toBig(ints), err
 				}
+				ints, err := m.Decode(hash)
+				return toBig(ints), err
+			case widthUint64:
+				uints, err := m.DecodeUint64(hash)
+				return bigFromUint64(uints), err
+			default:
+				return m.DecodeBig(hash)
 			}
-			return c.DecodeBig(hash)
 		})
 	case "encodeHex":
-		c, err := b.connection("")
-		if err != nil {
+		if _, err := b.connection(""); err != nil {
 			return b.refused(s, err)
 		}
 		return b.compareString(s, func() (string, error) {
 			if facade {
 				return laravelhashids.EncodeHex(b.ctx, args[0].(string))
 			}
-			return c.EncodeHex(args[0].(string))
+			return b.manager.EncodeHex(args[0].(string))
 		})
 	case "decodeHex":
 		hash, ok := b.argumentText(args[0])
 		if !ok {
 			return unsupported("decodeHex")
 		}
-		c, err := b.connection("")
-		if err != nil {
+		if _, err := b.connection(""); err != nil {
 			return b.refused(s, err)
 		}
 		return b.compareHex(s, hash, func() (string, error) {
 			if facade {
 				return laravelhashids.DecodeHex(b.ctx, hash)
 			}
-			return c.DecodeHex(hash)
+			return b.manager.DecodeHex(hash)
 		})
 	}
 	if s.PHP.Throws != nil {
 		return outcome{uncompared: true} // Go's Manager has no such method either: the call doesn't compile.
 	}
 	return unsupported("a call of " + method)
+}
+
+// width is the narrowest Go type that holds every number: int64, uint64, or none.
+const (
+	widthInt64 = iota
+	widthUint64
+	widthBig
+)
+
+func width(values []*big.Int) int {
+	w := widthInt64
+	for _, n := range values {
+		if !n.IsInt64() {
+			w = max(w, widthUint64)
+		}
+		if !n.IsUint64() {
+			return widthBig
+		}
+	}
+	return w
+}
+
+// phpAnswer is what PHP's decode returned as numbers: none when it threw.
+func (b *bridge) phpAnswer(s fixtureStep) []*big.Int {
+	if s.PHP.Throws != nil {
+		return nil
+	}
+	return phpNumbers(b.t, s.PHP.OK)
+}
+
+func toUint64s(values []*big.Int) []uint64 {
+	uints := make([]uint64, len(values))
+	for i, v := range values {
+		uints[i] = v.Uint64()
+	}
+	return uints
+}
+
+func bigFromUint64(uints []uint64) []*big.Int {
+	values := make([]*big.Int, len(uints))
+	for i, n := range uints {
+		values[i] = new(big.Int).SetUint64(n)
+	}
+	return values
+}
+
+// sameConnection reports whether two handles work as the same connection. A Manager hands out
+// a copy of its connection, so two handles of one connection are not one pointer.
+func sameConnection(a, b *hashids.Codec) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a == b || a.Config() == b.Config()
 }
 
 // compareString compares a hash with PHP's. PHP's "" for input it can't encode is Go's error.
@@ -712,7 +792,15 @@ func (b *bridge) identity(s fixtureStep) outcome {
 		}
 		var want bool
 		decodeJSON(b.t, s.PHP.OK, &want)
-		if (a == other) != want {
+		same := a == other
+		// A Manager hands out a copy of a connection: two handles of one connection are the same
+		// connection, though not one pointer.
+		if x, ok := a.(*hashids.Codec); ok {
+			if y, ok := other.(*hashids.Codec); ok {
+				same = sameConnection(x, y)
+			}
+		}
+		if same != want {
 			return b.difference(reasonNone, "Go's instances are the same where PHP's aren't, or the other way round")
 		}
 		return outcome{}

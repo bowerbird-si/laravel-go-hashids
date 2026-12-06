@@ -1,11 +1,10 @@
 package hashids
 
 import (
-	"errors"
 	"math/big"
+	"strconv"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 )
 
@@ -29,15 +28,14 @@ func wideAlphabet() string {
 	return b.String()
 }
 
-// madeUpHash builds a hash of maxBytes bytes from the codec's own digits, separators and guards.
+// madeUpHash builds a hash of MaxBytes bytes from the codec's own digits, separators and guards.
 func madeUpHash(c *Codec, next func(i int, alphabet, seps, guards []rune) rune) string {
-	const maxBytes = MaxMaxBytes
 	var b strings.Builder
-	for i := 0; b.Len() < maxBytes; i++ {
+	for i := 0; b.Len() < c.maxBytes; i++ {
 		b.WriteRune(next(i, c.alphabet, c.seps, c.guards))
 	}
 	runes := []rune(b.String())
-	for len(string(runes)) > maxBytes {
+	for len(string(runes)) > c.maxBytes {
 		runes = runes[:len(runes)-1]
 	}
 	return string(runes)
@@ -83,87 +81,39 @@ func longestHash(tb testing.TB, c *Codec, digits, width int) (string, *big.Int) 
 	return hash, value
 }
 
-// Decode reads untrusted input, so its work is bounded by Config.MaxBytes, whatever the input.
-// The work grows with the square of the length (a number is converted digit by digit), so the
-// test puts the most a hash can hold through every decoder, on the slowest runner's alphabet.
-func TestDecodeWorkIsBounded(t *testing.T) {
-	for _, alphabet := range []struct{ name, chars string }{
-		{"ASCII", asciiAlphabet()},
-		{"three-byte", wideAlphabet()},
-	} {
-		c, err := New(Config{Alphabet: alphabet.chars, MaxBytes: MaxMaxBytes, MinLength: MaxMinLength})
-		if err != nil {
-			t.Fatal(err)
-		}
-		width := utf8.RuneLen(c.alphabet[0])
-		valid, number := longestHash(t, c, c.maxBytes/width-1, width)
+// longestList encodes as many one-digit numbers as MaxBytes holds: the hash with the most
+// numbers, one alphabet shuffle for each.
+func longestList(tb testing.TB, c *Codec, width int) (string, int) {
+	tb.Helper()
+	count := c.maxBytes / width / 2
+	numbers := make([]*big.Int, count)
+	for i := range numbers {
+		numbers[i] = big.NewInt(0)
+	}
+	hash, err := c.EncodeBig(numbers...)
+	want := 2 * count * width
+	if err != nil || len(hash) != want {
+		tb.Fatalf("EncodeBig of %d numbers = %d bytes, %v; want %d bytes", count, len(hash), err, want)
+	}
+	if c.maxBytes-len(hash) >= 2*width {
+		tb.Fatalf("a hash of %d bytes doesn't hold the most numbers that fit %d bytes", len(hash), c.maxBytes)
+	}
+	return hash, count
+}
 
-		// The last digit changed for another one: a hash no codec writes, that reads as one
-		// long number until it is encoded again.
-		runes := []rune(valid)
-		for _, r := range plainDigits(c) {
-			if r != runes[len(runes)-1] && utf8.RuneLen(r) == width {
-				runes[len(runes)-1] = r
-				break
-			}
-		}
-		damaged := string(runes)
-		if damaged == valid {
-			t.Fatal("no second digit of the same width")
-		}
-
-		inputs := []struct {
-			name  string
-			hash  string
-			valid bool
-		}{
-			{"the longest valid hash", valid, true},
-			{"the same, damaged", damaged, false},
-			{"many small numbers", madeUpHash(c, func(i int, alphabet, seps, _ []rune) rune {
-				if i%2 == 0 {
-					return first(alphabet, i)
-				}
-				return first(seps, i/2)
-			}), false},
-			{"padding around two guards", madeUpHash(c, func(i int, alphabet, _, guards []rune) rune {
-				switch i {
-				case 100, 5000:
-					return first(guards, 0)
-				}
-				return first(alphabet, i*13)
-			}), false},
-		}
-		for _, in := range inputs {
-			start := time.Now()
-			values, err := c.DecodeBig(in.hash)
-			elapsed := time.Since(start)
-			switch {
-			case in.valid:
-				if err != nil || len(values) != 1 || values[0].Cmp(number) != 0 {
-					t.Errorf("%s, %s: DecodeBig = %d values, %v; want the number back", alphabet.name, in.name, len(values), err)
-				}
-			default:
-				if err == nil || values != nil || !errors.Is(err, ErrInvalidHash) {
-					t.Errorf("%s, %s: DecodeBig = %v, %v; want ErrInvalidHash", alphabet.name, in.name, values, err)
-				}
-			}
-			// Decode goes through the uint64 decoder first, then DecodeBig.
-			start = time.Now()
-			_, err = c.DecodeID(in.hash)
-			idElapsed := time.Since(start)
-			if in.valid {
-				if !errors.Is(err, ErrOutOfRange) {
-					t.Errorf("%s, %s: DecodeID = %v; want ErrOutOfRange", alphabet.name, in.name, err)
-				}
-			} else if !errors.Is(err, ErrInvalidHash) {
-				t.Errorf("%s, %s: DecodeID = %v", alphabet.name, in.name, err)
-			}
-			if elapsed > 2*time.Second || idElapsed > 4*time.Second {
-				t.Errorf("%s, %s: %d bytes took DecodeBig %s and DecodeID %s", alphabet.name, in.name, len(in.hash), elapsed, idElapsed)
-			}
-			t.Logf("%s, %s: %d bytes in DecodeBig %s, DecodeID %s", alphabet.name, in.name, len(in.hash), elapsed, idElapsed)
+// damaged returns hash with its last digit changed for another one of the same width: a hash
+// no codec writes, which reads as the same numbers until they are encoded again.
+func damaged(tb testing.TB, c *Codec, hash string, width int) string {
+	tb.Helper()
+	runes := []rune(hash)
+	for _, r := range plainDigits(c) {
+		if r != runes[len(runes)-1] && utf8.RuneLen(r) == width {
+			runes[len(runes)-1] = r
+			return string(runes)
 		}
 	}
+	tb.Fatal("no second digit of the same width")
+	return ""
 }
 
 func BenchmarkEncode(b *testing.B) {
@@ -183,23 +133,32 @@ func BenchmarkDecode(b *testing.B) {
 	}
 }
 
-// BenchmarkDecodeAdversarial measures the most a hash can make a decoder do: the longest valid
-// hash, damaged, decoded again by the default alphabet.
-func BenchmarkDecodeAdversarial(b *testing.B) {
-	c, _ := New(Config{MaxBytes: MaxMaxBytes})
-	hash, _ := longestHash(b, c, c.maxBytes-1, 1)
-	// The last digit changed for another one, so the number is encoded again and differs.
-	runes := []rune(hash)
-	for _, r := range plainDigits(c) {
-		if r != runes[len(runes)-1] {
-			runes[len(runes)-1] = r
-			break
-		}
+// The next two benchmarks are the two shapes that made a decoder do the most when they were
+// measured: a damaged hash of one long number, and a valid hash of as many numbers as fit.
+
+func BenchmarkDecodeLongNumber(b *testing.B) {
+	for _, limit := range []int{DefaultMaxBytes, MaxMaxBytes} {
+		b.Run(strconv.Itoa(limit), func(b *testing.B) {
+			c, _ := New(Config{MaxBytes: limit})
+			hash, _ := longestHash(b, c, c.maxBytes-1, 1)
+			hash = damaged(b, c, hash, 1)
+			b.ReportAllocs()
+			for b.Loop() {
+				c.DecodeBig(hash)
+			}
+		})
 	}
-	hash = string(runes)
-	b.Logf("input: %d bytes", len(hash))
-	b.ReportAllocs()
-	for b.Loop() {
-		c.DecodeBig(hash)
+}
+
+func BenchmarkDecodeManyNumbers(b *testing.B) {
+	for _, limit := range []int{DefaultMaxBytes, MaxMaxBytes} {
+		b.Run(strconv.Itoa(limit), func(b *testing.B) {
+			c, _ := New(Config{Alphabet: wideAlphabet(), MaxBytes: limit})
+			hash, _ := longestList(b, c, utf8.RuneLen(c.alphabet[0]))
+			b.ReportAllocs()
+			for b.Loop() {
+				c.DecodeBig(hash)
+			}
+		})
 	}
 }

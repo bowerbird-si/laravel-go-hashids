@@ -120,7 +120,7 @@ func FuzzDecode(f *testing.F) {
 
 // FuzzRoundTrip checks that every number an encoder accepts comes back from every decoder, and
 // that the encoders give the same hash wherever their inputs overlap. It starts from each of
-// them, on varied settings.
+// the four encoders, on varied settings.
 func FuzzRoundTrip(f *testing.F) {
 	for _, numbers := range [][3]string{
 		{"1", "2", "3"}, {"0", "0", "0"}, {"18446744073709551615", "9223372036854775808", "1"},
@@ -129,9 +129,36 @@ func FuzzRoundTrip(f *testing.F) {
 		f.Add("", "", uint16(0), uint16(0), numbers[0], numbers[1], numbers[2], uint8(0))
 		f.Add("this is my salt", "", uint16(40), uint16(16384), numbers[0], numbers[1], numbers[2], uint8(1))
 		f.Add("", "", uint16(0), uint16(8), numbers[0], numbers[1], numbers[2], uint8(2))
+		f.Add("", "", uint16(0), uint16(0), numbers[0], numbers[1], numbers[2], uint8(3))
 	}
 	f.Fuzz(func(t *testing.T, salt, alphabet string, minLength, maxBytes uint16, first, second, third string, start uint8) {
 		c := fuzzCodec(t, salt, alphabet, minLength, maxBytes)
+		if start%4 == 2 {
+			// The hexadecimal encoder: the first argument is the text it encodes.
+			hash, err := c.EncodeHex(first)
+			if err != nil {
+				if !errors.Is(err, ErrInvalidHex) && !errors.Is(err, ErrTooLong) {
+					t.Fatalf("EncodeHex(%q): %v", first, err)
+				}
+				t.Skip()
+			}
+			hex, err := c.DecodeHex(hash)
+			if err != nil {
+				t.Fatalf("DecodeHex(%q) = %v; it is EncodeHex(%q)", hash, err, first)
+			}
+			if want := strings.ToLower(first); hex != want {
+				t.Fatalf("DecodeHex(EncodeHex(%q)) = %q; want %q", first, hex, want)
+			}
+			if again, err := c.EncodeHex(hex); err != nil || again != hash {
+				t.Fatalf("EncodeHex(DecodeHex(%q)) = %q, %v; hex %q", hash, again, err, hex)
+			}
+			numbers, err := c.DecodeBig(hash)
+			if err != nil {
+				t.Fatalf("DecodeBig(%q) = %v; it is EncodeHex(%q)", hash, err, first)
+			}
+			checkDecoded(t, c, hash, numbers)
+			return
+		}
 		var numbers []*big.Int
 		for _, digits := range []string{first, second, third} {
 			if n, ok := new(big.Int).SetString(digits, 10); ok && n.Sign() >= 0 && n.BitLen() < 4096 {
@@ -143,7 +170,7 @@ func FuzzRoundTrip(f *testing.F) {
 		}
 		var hash string
 		var err error
-		switch start % 3 {
+		switch start % 4 {
 		case 0:
 			hash, err = c.EncodeBig(numbers...)
 		case 1:
@@ -155,27 +182,13 @@ func FuzzRoundTrip(f *testing.F) {
 			}
 			hash, err = c.EncodeUint64(uints...)
 		default:
-			// The hexadecimal encoder, when the first argument is hexadecimal text.
-			hash, err = c.EncodeHex(first)
-			if err != nil {
-				if !errors.Is(err, ErrInvalidHex) && !errors.Is(err, ErrTooLong) {
-					t.Fatalf("EncodeHex(%q): %v", first, err)
-				}
-				t.Skip()
+			// The int64 encoder: a number above its range is taken modulo 2^63.
+			ints := make([]int64, len(numbers))
+			for i, n := range numbers {
+				ints[i] = int64(new(big.Int).And(n, new(big.Int).SetUint64(1<<63-1)).Uint64())
+				numbers[i] = new(big.Int).SetInt64(ints[i])
 			}
-			hex, err := c.DecodeHex(hash)
-			if err != nil {
-				t.Fatalf("DecodeHex(%q) = %v; it is EncodeHex(%q)", hash, err, first)
-			}
-			if again, err := c.EncodeHex(hex); err != nil || again != hash {
-				t.Fatalf("EncodeHex(DecodeHex(%q)) = %q, %v; hex %q", hash, again, err, hex)
-			}
-			numbers, err = c.DecodeBig(hash)
-			if err != nil {
-				t.Fatalf("DecodeBig(%q) = %v; it is EncodeHex(%q)", hash, err, first)
-			}
-			checkDecoded(t, c, hash, numbers)
-			return
+			hash, err = c.Encode(ints...)
 		}
 		if err != nil {
 			if !errors.Is(err, ErrTooLong) {

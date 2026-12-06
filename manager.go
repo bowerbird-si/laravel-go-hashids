@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math/big"
 	"slices"
 	"strings"
 )
@@ -61,7 +62,8 @@ func (c ManagerConfig) name() string {
 
 // Manager holds named Codecs and forwards to the default one: PHP's HashidsManager. It is
 // immutable after NewManager and safe for concurrent use. Methods on a nil Manager return
-// ErrInvalidOption, and Default on a nil Manager returns a nil Codec.
+// ErrInvalidOption, and Default on a nil Manager returns a nil Codec. Connection and Default
+// hand out a handle of the caller's own: overwriting it changes nothing in the Manager.
 type Manager struct {
 	cfg    ManagerConfig
 	codecs map[string]*Codec
@@ -105,6 +107,9 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 // Connection returns the named connection, or the default one when name is empty. PHP:
 // connection($name). An unknown name returns ErrUnknownConnection, and so does the default
 // connection of a zero Manager.
+//
+// The handle is a copy: assigning through it, `*codec = other`, changes the handle only. The
+// Codec's methods work on it as on the manager's own connection.
 func (m *Manager) Connection(name string) (*Codec, error) {
 	if m == nil {
 		return nil, ErrInvalidOption
@@ -116,16 +121,29 @@ func (m *Manager) Connection(name string) (*Codec, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, name)
 	}
-	return codec, nil
+	return handle(codec), nil
 }
 
 // Default returns the default connection: PHP's connection() without a name. It is nil for a nil
-// or zero Manager; use Connection when a missing connection must be an error.
+// or zero Manager; use Connection when a missing connection must be an error. Like Connection,
+// it hands out a copy, so that overwriting the handle leaves the Manager as it is.
 func (m *Manager) Default() *Codec {
 	if m == nil {
 		return nil
 	}
-	return m.codecs[m.cfg.Default]
+	codec := m.codecs[m.cfg.Default]
+	if codec == nil {
+		return nil
+	}
+	return handle(codec)
+}
+
+// handle is a Codec the caller may overwrite. A pointer to the Manager's own Codec would let
+// `*codec = other` change what the Manager, and every Manager it was copied into, encodes with.
+// The copy shares the Codec's tables, which nothing mutates.
+func handle(codec *Codec) *Codec {
+	copy := *codec
+	return &copy
 }
 
 // DefaultName returns the default connection's name. PHP: getDefaultConnection().
@@ -208,6 +226,15 @@ func (m *Manager) EncodeUint64(numbers ...uint64) (string, error) {
 	return c.EncodeUint64(numbers...)
 }
 
+// EncodeBig is Encode for numbers of any size. The values are not modified.
+func (m *Manager) EncodeBig(numbers ...*big.Int) (string, error) {
+	c, err := m.connection()
+	if err != nil {
+		return "", err
+	}
+	return c.EncodeBig(numbers...)
+}
+
 // Decode decodes a hash with the default connection. PHP: the manager's decode.
 func (m *Manager) Decode(hash string) ([]int64, error) {
 	c, err := m.connection()
@@ -224,6 +251,15 @@ func (m *Manager) DecodeUint64(hash string) ([]uint64, error) {
 		return nil, err
 	}
 	return c.DecodeUint64(hash)
+}
+
+// DecodeBig is Decode for numbers of any size. The returned values belong to the caller.
+func (m *Manager) DecodeBig(hash string) ([]*big.Int, error) {
+	c, err := m.connection()
+	if err != nil {
+		return nil, err
+	}
+	return c.DecodeBig(hash)
 }
 
 // DecodeID decodes a hash of one number with the default connection.

@@ -32,8 +32,9 @@ HASHIDS_SALT="My Project"
 HASHIDS_LENGTH=8
 ```
 
-The framework trims and unquotes each value, so a salt that starts or ends with a space can't come from the
-environment: set it in code.
+The framework trims each value and strips its quotes: whitespace outside the quotes goes, whitespace inside
+them stays. `HASHIDS_SALT="My Project"` sets the salt `My Project`; `HASHIDS_SALT=" My Project "` sets a
+salt that starts and ends with a space.
 
 ## Connections in code
 
@@ -91,11 +92,13 @@ route.Get("/users/{user}", func(r *web.Request) *web.Response {
 })
 ```
 
-With `HASHIDS_SALT="My Project"`, `/users/7lbrDq0` answers `user 4815162342`, and any other parameter is a
-404. A hash with whitespace or a changed letter is not a hash of the connection, so it is a 404 too.
+With `HASHIDS_SALT="My Project"`, `/users/7lbrDq0` answers `user 4815162342`, and a parameter that is not a
+valid hash of one number, such as one with whitespace around it, is a 404.
 
-Answer every invalid hash the same way, and answer a hash of a record the user may not see the same way
-as one that doesn't exist. Decoding tells you which id was asked for, not whether the request may have it.
+Another valid hash is another id, not an error: with that salt `EV` is the hash of 1, and a hash with one
+letter changed can be the valid hash of another number. So answer a hash of a record the user may not see
+the same way as one that doesn't exist. Decoding tells you which id was asked for, not whether the request
+may have it.
 
 To decode with another connection:
 
@@ -116,5 +119,8 @@ hash, err := laravelhashids.Encode(r, user.ID)
 if err != nil {
 	return web.Fail(err)
 }
-url := "/users/" + hash
+url := "/users/" + url.PathEscape(hash)
 ```
+
+The default alphabet needs no escaping. An alphabet with a character a path can't hold, such as `/`, does:
+unescaped, `/users/o/` reaches the handler as `o`; escaped, `/users/o%2F` reaches it as `o/`.

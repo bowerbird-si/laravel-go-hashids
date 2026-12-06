@@ -106,8 +106,9 @@ connection with valid settings for new hashes.
 `ctx` is the request's context: a `*web.Request` is one. See [Laravel for Go](laravel.md).
 
 PHP's shipped config has no environment variables: you edit the published file. In Go, the `HASHIDS_*`
-variables set the connection `main`, and code sets the rest. Laravel for Go trims and unquotes an environment
-value, so a salt that starts or ends with a space has to be set in code.
+variables set the connection `main`, and code sets the rest. Laravel for Go trims each environment value
+and strips its quotes; whitespace inside the quotes stays, so `HASHIDS_SALT=" My Project "` sets a salt
+that starts and ends with a space.
 
 PHP ships a second connection, `alternative`, with placeholder values; its length throws `TypeError` when
 used. Go ships only `main`. An empty `Alphabet` in Go selects the default alphabet, where PHP's constructor
@@ -119,14 +120,14 @@ throws for an empty one.
 | --- | --- |
 | `new HashidsManager($config, $factory)` | `hashids.NewManager(hashids.ManagerConfig{…})`; `hashids.DefaultManagerConfig()` is the shipped config |
 | `connection()` | `Default()`, or `Connection("")` |
-| `connection('name')` | `Connection("name")`, which returns `ErrUnknownConnection` where PHP throws `InvalidArgumentException` |
+| `connection('name')` | `Connection("name")`, a copy of the connection, which returns `ErrUnknownConnection` where PHP throws `InvalidArgumentException` |
 | `getDefaultConnection()` | `DefaultName()` |
 | `setDefaultConnection('name')` | `WithDefault("name")`, which returns another manager |
 | `getConnections()` | `Names()`: every configured connection, not only the ones used so far |
 | `getConnectionConfig('name')` | `Connection("name")`, then `.Config()`; or `Config().Connections["name"]` |
 | `getConfig()` | `Config()`, a copy of the settings |
 | `getFactory()` | `hashids.New` |
-| `encode`, `decode`, `encodeHex`, `decodeHex` through `__call` | `Encode`, `Decode`, `EncodeHex`, `DecodeHex` (and `EncodeUint64`, `DecodeUint64`, `DecodeID`) |
+| `encode`, `decode`, `encodeHex`, `decodeHex` through `__call` | `Encode`, `Decode`, `EncodeHex`, `DecodeHex` (and `EncodeUint64`, `DecodeUint64`, `EncodeBig`, `DecodeBig`, `DecodeID`) |
 | `reconnect()`, `disconnect()` | nothing: connections are built once and never change |
 | `extend('name', $resolver)`, the `driver` key | nothing: configure the connection in code before the app starts |
 

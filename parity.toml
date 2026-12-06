@@ -50,7 +50,7 @@ id = "hashids.construct.alphabet"
 upstream = "Default alphabet; duplicates removed, first wins"
 status = "covered"
 core = false
-tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewNormalizesConfig"]
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewNormalizesConfig", "config_test.go::TestEmptyAlphabetIsTheDefault"]
 
 [[ability]]
 id = "hashids.construct.alphabet-short"
@@ -86,14 +86,14 @@ upstream = "`MathInterface`, `Gmp`, `BCMath`; `RuntimeException` without either"
 status = "diverged"
 core = false
 reason = "Go uses integers and math/big. There are no math classes."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestBigDigits"]
 
 [[ability]]
 id = "hashids.encode"
 upstream = "`encode(...$numbers)`"
 status = "covered"
 core = true
-tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors", "config_test.go::TestMaxBytes"]
 
 [[ability]]
 id = "hashids.encode.array"
@@ -108,7 +108,7 @@ upstream = "`encode('123')`"
 status = "diverged"
 core = false
 reason = "Encode takes integers: parse a digit string with big.Int.SetString. Go reads it as a decimal, as BCMath does; with GMP, PHP reads a leading zero as an octal number."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDigitStringsAreParsedAsDecimal"]
 
 [[ability]]
 id = "hashids.encode.empty"
@@ -130,7 +130,7 @@ upstream = "Floats and bools cast with `(string)`"
 status = "diverged"
 core = false
 reason = "Encode takes integers: a float or a boolean doesn't compile. PHP casts them with (string)."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "example_test.go::ExampleCodec_Encode"]
 
 [[ability]]
 id = "hashids.encode.big"
@@ -172,14 +172,14 @@ id = "hashids.decode"
 upstream = "`decode($hash)`"
 status = "covered"
 core = true
-tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors", "config_test.go::TestMaxBytes", "hashids_test.go::TestByteLimitRegression"]
 
 [[ability]]
 id = "hashids.decode.invalid"
 upstream = "A non-canonical hash gives `[]`"
 status = "covered"
 core = false
-tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeRejectsInvalidHashes", "fuzz_test.go::FuzzDecode"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeRejectsInvalidHashes", "hashids_test.go::TestDecodeRejectsEarly", "budget_unix_test.go::TestDecodeWorkIsBounded", "fuzz_test.go::FuzzDecode"]
 
 [[ability]]
 id = "hashids.decode.empty"
@@ -194,7 +194,7 @@ upstream = "`trim()` of `\" \\t\\n\\r\\0\\x0B\"` (decision 2)"
 status = "diverged"
 core = false
 reason = "Whitespace around a hash makes it invalid. PHP trims it first, and with such a character in the alphabet it can't decode its own hashes."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeRejectsInvalidHashes"]
 
 [[ability]]
 id = "hashids.decode.big"
@@ -216,7 +216,7 @@ upstream = "No check of the marker nibble (decision 3)"
 status = "diverged"
 core = false
 reason = "DecodeHex accepts only a hash EncodeHex produced. PHP drops each number's first hex digit without checking it was the marker."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeHexIsStrict"]
 
 [[ability]]
 id = "hashids.decode.hex.big-typeerror"
@@ -252,7 +252,7 @@ upstream = "Protected `multiByteSplit()` (decision 4)"
 status = "diverged"
 core = false
 reason = "Go works on runes and has no splitter to fail. PHP's splitter can't split at a line feed."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.interface"
@@ -302,14 +302,15 @@ upstream = "`driver` selects an extension resolver"
 status = "diverged"
 core = false
 reason = "A driver key has no meaning: Go has no extension resolvers. PHP's driver selects one registered with extend()."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.config.merge"
 upstream = "`mergeConfigFrom` merges top-level keys"
-status = "covered"
+status = "diverged"
 core = false
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestCodeConfiguration"]
+reason = "Laravel for Go has no config files, so there is nothing to merge: the HASHIDS_* variables set the connection main and the functions given to laravelhashids.New set the rest."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestEnvironment", "laravelhashids/laravelhashids_test.go::TestCodeConfiguration"]
 
 [[ability]]
 id = "laravel-hashids.config.publish"
@@ -317,7 +318,7 @@ upstream = "`vendor:publish` writes `config/hashids.php`"
 status = "diverged"
 core = false
 reason = "There is no config file to publish: the connections come from the environment and from code."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.factory.make"
@@ -353,7 +354,7 @@ upstream = "`reconnect(?string $name)`"
 status = "diverged"
 core = false
 reason = "Connections are immutable and built once, when the application starts; there is nothing to reconnect."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.manager.disconnect"
@@ -361,7 +362,7 @@ upstream = "`disconnect(?string $name)`"
 status = "diverged"
 core = false
 reason = "Connections are immutable and built once, when the application starts; there is nothing to disconnect."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.manager.connection-config"
@@ -383,7 +384,7 @@ upstream = "`setDefaultConnection($name)` writes the config"
 status = "diverged"
 core = false
 reason = "WithDefault returns another manager and the application's manager doesn't change. PHP writes the default into its config."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager", "manager_test.go::TestManagerHandsOutCopies"]
 
 [[ability]]
 id = "laravel-hashids.manager.extend"
@@ -391,7 +392,7 @@ upstream = "`extend($name, $resolver)` by name or by `driver`"
 status = "diverged"
 core = false
 reason = "No runtime extensions: connections are configured in code before the application starts."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestCodeConfiguration"]
 
 [[ability]]
 id = "laravel-hashids.manager.connections"
@@ -399,7 +400,7 @@ upstream = "`getConnections()`"
 status = "diverged"
 core = false
 reason = "Names lists every configured connection, all built when the application starts. PHP lists the connections used so far."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager", "manager_test.go::TestConnectionNamesAreLiteral"]
 
 [[ability]]
 id = "laravel-hashids.manager.config"
@@ -407,7 +408,7 @@ upstream = "`getConfig()`"
 status = "diverged"
 core = false
 reason = "Config returns a copy of the connections' settings, not PHP's live config repository."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.factory"
@@ -415,7 +416,7 @@ upstream = "`getFactory()`"
 status = "diverged"
 core = false
 reason = "The factory is hashids.New; no factory object is registered."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManagerConfig"]
 
 [[ability]]
 id = "laravel-hashids.manager.call"
@@ -437,7 +438,7 @@ upstream = "`getConfigName()` is `hashids`"
 status = "diverged"
 core = false
 reason = "The config key hashids has no counterpart: the settings are the HASHIDS_* variables and the code's ManagerConfig."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestConnectionNamesAreLiteral", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.provider.register"
@@ -449,9 +450,10 @@ tests = ["laravelhashids/laravelhashids_test.go::TestDefaultInstall", "laravelha
 [[ability]]
 id = "laravel-hashids.provider.boot"
 upstream = "`boot()` runs `setupConfig()`"
-status = "covered"
+status = "diverged"
 core = false
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+reason = "There is no boot step, nothing to publish and nothing to merge: Register reads the environment, runs the functions given to laravelhashids.New and builds the manager."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall", "laravelhashids/laravelhashids_test.go::TestCodeConfiguration"]
 
 [[ability]]
 id = "laravel-hashids.provider.factory"
@@ -459,7 +461,7 @@ upstream = "Singleton `hashids.factory`, alias `HashidsFactory`"
 status = "diverged"
 core = false
 reason = "No factory is registered with the application: hashids.New is the factory."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.provider.manager"
@@ -481,7 +483,7 @@ upstream = "`provides()`"
 status = "diverged"
 core = false
 reason = "Laravel for Go has no deferred providers."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.provider.discovery"
@@ -489,7 +491,7 @@ upstream = "Composer `extra.laravel.providers`"
 status = "diverged"
 core = false
 reason = "The package is listed in laravel.Options.Packages; there is no Composer discovery."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.facade"
@@ -504,7 +506,7 @@ upstream = "Composer `extra.laravel.aliases`"
 status = "diverged"
 core = false
 reason = "The functions live in the laravelhashids package: import it under any name."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "hashids.construct.salt.line-feed"
@@ -512,7 +514,7 @@ upstream = "A salt with LF: `multiByteSplit()` glues LF to the previous scalar"
 status = "diverged"
 core = false
 reason = "A salt with a line feed is rejected. PHP's character splitter can't split at a line feed, so its hashes depend on a regular-expression defect and some salts crash with ValueError."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.construct.min-hash-length.limits"
@@ -520,7 +522,7 @@ upstream = "A negative value acts as 0; no upper bound"
 status = "diverged"
 core = false
 reason = "MinLength is 0 to 1024. PHP has no upper bound, and a negative value pads nothing."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.construct.alphabet-encoding"
@@ -528,7 +530,7 @@ upstream = "`mb_convert_encoding($alphabet, 'UTF-8', mb_detect_encoding($alphabe
 status = "diverged"
 core = false
 reason = "Salt and alphabet must be valid UTF-8. PHP guesses the encoding of other bytes and replaces them."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.construct.alphabet.whitespace-control"
@@ -536,7 +538,7 @@ upstream = "Other whitespace and control characters are accepted (then break `de
 status = "diverged"
 core = false
 reason = "An alphabet with whitespace or a control character is rejected. PHP accepts it, and a hash that ends with such a character then fails to decode."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.construct.alphabet.max-length"
@@ -544,7 +546,7 @@ upstream = "No upper bound on alphabet size"
 status = "diverged"
 core = false
 reason = "At most 256 unique characters, which bounds the work a hash can cause. PHP has no limit."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]
 id = "hashids.constants"
@@ -560,7 +562,7 @@ upstream = "Protected `getMathExtension()`: GMP first, then BCMath, else `Runtim
 status = "diverged"
 core = false
 reason = "Nothing to select or install: Go needs no extension."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestBigDigits"]
 
 [[ability]]
 id = "hashids.encode.array-keys"
@@ -568,7 +570,7 @@ upstream = "`foreach ($numbers as $i => $number)` uses the array's keys as `$i`"
 status = "diverged"
 core = false
 reason = "Encode takes a variadic list, so positions are always the indices. PHP uses the array's keys."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "example_test.go::ExampleCodec_Encode"]
 
 [[ability]]
 id = "hashids.shuffle.cache"
@@ -576,7 +578,7 @@ upstream = "`$this->shuffledAlphabets[$key]` keeps every non-empty shuffle salt,
 status = "diverged"
 core = false
 reason = "No cache: every shuffle is computed again, in a few hundred operations, so untrusted input can't grow memory."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors", "budget_unix_test.go::TestDecodeWorkIsBounded"]
 
 [[ability]]
 id = "laravel-hashids.config.connections.alternative"
@@ -584,7 +586,7 @@ upstream = "The shipped `'alternative' => ['salt' => 'your-salt-string', 'length
 status = "diverged"
 core = false
 reason = "Only main is shipped. PHP's example alternative connection has a placeholder length that throws TypeError."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManagerConfig", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.manager.construct"
@@ -599,7 +601,7 @@ upstream = "`$name ?: $this->getDefaultConnection()`: `''` and `'0'` also mean t
 status = "diverged"
 core = false
 reason = "An empty name selects the default connection and \"0\" is a connection name. PHP's ?: reads \"0\" as the default too."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestConnectionNamesAreLiteral"]
 
 [[ability]]
 id = "laravel-hashids.manager.named-config"
@@ -607,7 +609,7 @@ upstream = "Protected `getNamedConfig($type, $desc, $name)`: `Arr::get($data, $n
 status = "diverged"
 core = false
 reason = "Connection names are literal. PHP reads a name with a dot as a path into nested config."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestConnectionNamesAreLiteral"]
 
 [[ability]]
 id = "laravel-hashids.manager.make-connection"
@@ -615,7 +617,7 @@ upstream = "Protected `makeConnection(string $name)`: extension by name, then by
 status = "diverged"
 core = false
 reason = "No extension resolvers: each connection is built from its own config when the application starts."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManagerConfig"]
 
 [[ability]]
 id = "laravel-hashids.facade.connection"
@@ -630,4 +632,4 @@ upstream = "Other public manager methods through the facade: `getDefaultConnecti
 status = "diverged"
 core = false
 reason = "The package functions cover encode, decode, encodeHex, decodeHex and connection. The other manager methods are reached through From."
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall", "manager_test.go::TestManager"]

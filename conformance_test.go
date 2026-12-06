@@ -99,6 +99,7 @@ func TestConformance(t *testing.T) {
 					case equal:
 						if out.uncompared {
 							t.Logf("step %d (%s) answers itself: nothing of Go was called", i, c.Steps[i].Call)
+							r.uncompared++
 						} else {
 							r.compared++
 						}
@@ -125,8 +126,8 @@ func TestConformance(t *testing.T) {
 				switch {
 				case r.lenient > 0:
 					count.lenient++
-				case r.compared == 0, r.unsupported > 0:
-					// A case where Go wasn't called once, or not for every step, isn't strict.
+				case r.uncompared > 0, r.compared == 0, r.unsupported > 0:
+					// A case with a step Go wasn't called for isn't strict.
 					count.partial++
 				default:
 					count.strict++
@@ -269,6 +270,7 @@ type run struct {
 	codecs      map[string]*Codec // by PHP's handle name
 	results     []any
 	compared    int
+	uncompared  int
 	lenient     int
 	unsupported int
 }

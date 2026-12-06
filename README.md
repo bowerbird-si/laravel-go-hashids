@@ -79,9 +79,10 @@ laravel.Run(laravel.Options{
 })
 ```
 
-`/users/7lbrDq0` answers `user 4815162342`; any other parameter is a 404. The running version of this
-route is `ExampleDecodeID` in [`laravelhashids/example_test.go`](laravelhashids/example_test.go). See
-[Laravel for Go](docs/laravel.md).
+`/users/7lbrDq0` answers `user 4815162342`; a parameter that is not a valid hash of one number is a 404.
+Another valid hash is another id (`EV` is 1 with that salt), so the route authorises the user as for any
+id. The running version of this route is `ExampleDecodeID` in
+[`laravelhashids/example_test.go`](laravelhashids/example_test.go). See [Laravel for Go](docs/laravel.md).
 
 ## PHP parity
 
@@ -90,7 +91,7 @@ Follows [vinkla/hashids](https://github.com/vinkla/laravel-hashids) 14.0.0 (comm
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 82 | 48 | 34 | 0 | 328 | 2026-12-06 |
+| full | 82 | 46 | 36 | 0 | 328 | 2026-12-06 |
 
 Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -160,6 +161,8 @@ to its Go equivalent.
   repository). There is no `createConnection()` hook and no factory object: `hashids.New` is the factory.
 - `WithDefault` returns another manager and leaves the application's manager alone. PHP's
   `setDefaultConnection()` changes it in place.
+- `Connection(name)` and `Default()` return a copy of the connection. PHP returns the instance itself;
+  in Go, assigning through a handle changes that handle only.
 - There is no `extend()`: configure a connection in code before the application starts.
 - An empty connection name selects the default connection, and `"0"` is a connection name (PHP's `?:`
   reads `"0"` as the default too). Names are literal: PHP reads a name with a dot as a path into nested
@@ -185,8 +188,9 @@ go get github.com/bowerbird-si/laravel-go-hashids@main
 | Default connection | `ManagerConfig.Default` | `HASHIDS_CONNECTION` | `main` |
 
 `hashids.New` checks a `Config` and returns an error for a setting it can't use; `NewManager` and the
-Laravel package check every connection when they start. Changing the salt, the alphabet, the minimum length
-or the default connection changes every hash, so links that hold an old hash stop working.
+Laravel package check every connection when they start. Changing the salt, the alphabet or the default
+connection changes a connection's hashes, as a rule, and a hash that changes no longer decodes. That
+revokes nothing: see [Security](docs/security.md#rotating-the-salt).
 
 The guide has the details:
 
@@ -204,10 +208,11 @@ The guide has the details:
 | `github.com/bowerbird-si/laravel-go-hashids` | `go.laravel.com` v0.2.0 | 1.27 |
 <!-- /kit:compatibility -->
 
-The `hashids` package imports only the standard library; `laravelhashids` adds Laravel for Go.
+The `hashids` package imports only the standard library; `laravelhashids` adds Laravel for Go. Both are
+tested on 64-bit platforms; `hashids` also builds and passes its tests on 32-bit platforms.
 
 <!-- kit:counts -->
-50 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+56 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 ## Contributing

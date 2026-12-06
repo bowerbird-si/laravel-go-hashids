@@ -42,8 +42,10 @@ var (
 	ErrInvalidNumber = errors.New("hashids: number must be non-negative")
 	// ErrInvalidHex is returned by EncodeHex for an empty or non-hexadecimal string. PHP returns "".
 	ErrInvalidHex = errors.New("hashids: invalid hexadecimal string")
-	// ErrInvalidHash is matched by every error a Decode method returns: the input is not a hash this
-	// Codec produces. PHP returns an empty array, or "".
+	// ErrInvalidHash is matched by every error a Decode method returns for a hash it rejects: the
+	// input is not a hash this Codec produces. PHP returns an empty array, or "". It is not matched
+	// by what a nil or zero Codec answers, ErrInvalidOption, nor by ErrUnknownConnection from a
+	// Manager without its default connection: those are configuration mistakes, not bad input.
 	ErrInvalidHash = errors.New("hashids: invalid hash")
 	// ErrOutOfRange is matched, together with ErrInvalidHash, when a valid hash holds a number that
 	// does not fit the requested type. PHP returns such a number as a decimal string.

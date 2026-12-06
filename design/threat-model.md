@@ -17,21 +17,23 @@ request that carries a hash.
 
 | Threat | Guard | Evidence |
 | --- | --- | --- |
-| A panic from crafted input | Every decoder validates before indexing; methods on a nil or zero `Codec` or `Manager` return `ErrInvalidOption` | `FuzzDecode`, `FuzzRoundTrip` in `fuzz_test.go`, on every setting, with a corpus committed in `testdata/fuzz`; `TestNilAndZeroCodec`, `TestNilManager` |
-| Unbounded CPU from a long hash | `len(hash) > Config.MaxBytes` is rejected before any other work; `MaxBytes` defaults to 4096 and is capped at 16384; the alphabet is capped at 256 unique characters and `MinLength` at 1024 | `budget_test.go::TestDecodeWorkIsBounded`, `BenchmarkDecodeAdversarial` |
-| Unbounded memory over many requests | No shuffle cache (PHP's grows with every distinct lottery character it sees); the codec is immutable | `parity.toml` row `hashids.shuffle.cache` |
-| Input reflected into logs or responses | Decode errors never contain the hash; `Config`, `Codec`, `Manager` and `ManagerConfig` print and log via `slog.LogValuer` without the salt | `TestDecodeErrorsOmitTheHash`, `TestFormattingKeepsTheSaltOut`, `TestManagerFormattingKeepsSaltsOut` |
+| A panic from crafted input | Every decoder validates before indexing; a group with no digit is refused before the alphabet is shuffled; methods on a nil or zero `Codec` return `ErrInvalidOption`, and on a nil or zero `Manager` `ErrInvalidOption` or `ErrUnknownConnection` | `FuzzDecode`, `FuzzRoundTrip` in `fuzz_test.go`, on every setting, with a corpus committed in `testdata/fuzz`; `TestNilAndZeroCodec`, `TestNilManager` |
+| Unbounded CPU from a long hash | `len(hash) > Config.MaxBytes` is rejected before any other work; `MaxBytes` defaults to 4096 and is capped at 16384; the alphabet is capped at 256 unique characters and `MinLength` at 1024 | `budget_unix_test.go::TestDecodeWorkIsBounded`, `BenchmarkDecodeLongNumber`, `BenchmarkDecodeManyNumbers` |
+| Unbounded memory over many requests | No shuffle cache (PHP's grows with every distinct lottery character it sees); the codec is immutable, and a `Manager` hands out copies of its codecs | `parity.toml` row `hashids.shuffle.cache`; `TestManagerHandsOutCopies` |
+| Input reflected into logs or responses | Decode errors never contain the hash; `Config`, `Codec`, `Manager` and `ManagerConfig` print and log via `slog.LogValuer` without the salt; `encoding/json` refuses to write a `Config`, so a map of configs can't put salts into a JSON log either | `TestDecodeErrorsOmitTheHash`, `TestFormattingKeepsTheSaltOut`, `TestManagerFormattingKeepsSaltsOut`, `TestConfigIsNotMarshalled`, `TestLoggingThroughTheHandlers` |
+| Integer overflow on 32-bit platforms | Every index is checked against the alphabet before it is used; `encodeBig` checks each number's cost against the byte budget as it goes, so a long list can't wrap the sum | `GOARCH=386 go test` for the `hashids` package; `TestByteLimitRegression`, `TestEncodersAndDecodersAgree`. `laravelhashids` doesn't build on 386: `go.laravel.com@v0.2.0/pagination` has a constant that overflows a 32-bit `int` |
 | Aliasing: two strings decoding to the same id | Decoding re-encodes the numbers and compares; no trimming; `DecodeHex` checks the marker digit | `TestDecodeRejectsInvalidHashes`, the conformance fixtures |
 | Numbers that overflow the caller's type | `ErrOutOfRange` (with `ErrInvalidHash`), only for an otherwise valid hash; `DecodeUint64` and `DecodeBig` for larger numbers | `TestEncodeUint64Vectors`, `TestSeparatorAboveMaxInt64`, `FuzzRoundTrip` |
 | Settings that make the codec misbehave | `New` rejects invalid UTF-8, a line feed in the salt, whitespace or control characters in the alphabet, and out-of-range lengths, once at startup | `TestNewRejectsInvalidConfig` |
 
 Measured on one machine (AMD Ryzen 5 3600, Go 1.27): encoding one number takes about 0.8 µs and decoding
-about 2 µs (`go test -run '^$' -bench . -benchmem`). The most a hash can make a decoder do is the
-longest valid hash, 16 KiB of single-byte characters: it is decoded and encoded again in about 25 ms, and
-the same hash with its last digit changed is rejected in the same time (`TestDecodeWorkIsBounded`,
-`BenchmarkDecodeAdversarial`). The work grows with the square of the length, so the default
-`MaxBytes` of 4096 keeps it under 2 ms. The test sets its limit far above that, so it fails on a new
-step in the algorithm rather than on a slow runner.
+about 2 µs (`go test -run '^$' -bench . -benchmem`). Two shapes made a decoder do the most when they were
+measured, and `TestDecodeWorkIsBounded` runs both through `DecodeBig` and `DecodeID` at both limits,
+counting CPU time: one long number, whose digits are converted one by one, and as many numbers as fit,
+each with its own alphabet shuffle. With the default `MaxBytes` of 4096 they take up to 4 ms; with 16384,
+up to 25 ms, whether the hash is valid or has a changed digit. The work of a long number grows with the
+square of its length. The test's limit is forty times the measured time, so it fails on a new step in the
+algorithm rather than on a slow or busy runner.
 
 ## What it deliberately is not
 
@@ -42,6 +44,14 @@ step in the algorithm rather than on a slow runner.
   nothing about who made it.
 - **Not a permission check.** The docs tell users to authorise the decoded id like any other id and to
   answer "not found" alike for an invalid hash and a record the user may not see.
+- **Not tamper detection.** Re-encoding proves that the input is a valid spelling under this codec. A
+  changed character can be the valid hash of another number: with the salt `My Project`, `4w` is 40 and
+  `xw` is 23. The docs say so wherever they describe the check.
+- **Not isolation between connections.** Two connections with the same salt and alphabet accept each
+  other's hashes whenever they are long enough: PHP 5.0.2 and this package both encode 7 as `Xy` with
+  `MinLength` 0 and 2, and each decodes the other's hash.
+- **Not revocation.** Changing settings only stops the hashes that change from decoding; nothing takes
+  an old link away. To do that, the application stores a flag or an expiry with the record.
 - **Not constant-time.** Parsing and arithmetic depend on the input. Nothing secret is compared, so
   there is no timing oracle worth defending.
 - **Not a rate limiter.** The bound is per request; request volume is the application's concern.
@@ -52,9 +62,10 @@ step in the algorithm rather than on a slow runner.
 - Don't put secrets or personal data in the numbers.
 - Use a random token or a signed URL where a link must not be guessed.
 - Rotate the salt only by re-encoding stored ids, or by adding a connection and decoding old hashes with
-  the old one: changing the salt, the alphabet, `MinLength` or the default connection invalidates
-  existing hashes and URLs.
-- `Config.Salt` is an exported field: code that marshals or prints the struct by field must leave it out.
+  the old one. A hash that changes stops decoding with that connection; one that stays the same, as when
+  only `MinLength` grows, still decodes. Revoking a link is the application's job.
+- `Config.Salt` is an exported field: `encoding/json` refuses to write it, and the docs tell code that
+  reads the field or serialises the struct another way to leave it out.
 
 ## Review triggers
 

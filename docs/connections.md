@@ -38,13 +38,13 @@ first request. The error names the connection. A default connection that isn't c
 
 | Method | Returns |
 | --- | --- |
-| `Connection(name)` | The named `*Codec`. An empty name is the default connection; an unknown name is `ErrUnknownConnection` |
-| `Default()` | The default connection's `*Codec` |
+| `Connection(name)` | A handle on the named connection, a `*Codec`. An empty name is the default connection; an unknown name is `ErrUnknownConnection` |
+| `Default()` | A handle on the default connection, a `*Codec`; nil for a manager without one |
 | `DefaultName()` | The default connection's name |
 | `Names()` | Every connection name, sorted |
 | `Config()` | A copy of the settings of every connection |
 | `WithDefault(name)` | Another manager whose default is `name` |
-| `Encode`, `EncodeUint64`, `Decode`, `DecodeUint64`, `DecodeID`, `EncodeHex`, `DecodeHex` | The default connection's method |
+| `Encode`, `EncodeUint64`, `EncodeBig`, `Decode`, `DecodeUint64`, `DecodeBig`, `DecodeID`, `EncodeHex`, `DecodeHex` | The default connection's method |
 
 Connection names are taken as they are: `"0"` and `"a.b"` are ordinary names.
 
@@ -59,13 +59,17 @@ hash, _ := orders.Encode(1) // "pw9vVbv1ko"
 hash, _ = m.Encode(1)       // "jR"
 ```
 
-A `Manager` is safe for concurrent use.
+A `Manager` is safe for concurrent use. `Connection` and `Default` return a copy of the connection each
+time: assigning through the handle, `*codec = other`, changes that handle only, never the manager or a
+manager made from it with `WithDefault`.
 
 ## Settings of a connection
 
 `m.Config().Connections["orders"]` and `orders.Config()` give the settings a codec uses: the alphabet
 without repeated characters, `DefaultAlphabet` for an empty one, and the effective `MaxBytes`.
 
-Changing a connection's salt, alphabet or minimum length changes its hashes. Changing the default
-connection changes what `m.Encode` and `m.Decode` give. Stored links with old hashes then stop working;
-see [Security](security.md#rotating-the-salt).
+Changing a connection's salt, alphabet or minimum length changes its hashes, as a rule. Changing the
+default connection changes what `m.Encode` and `m.Decode` give. A hash that changes no longer decodes with
+that connection; a hash that stays the same still does, as when only the minimum length grows. Nothing is
+revoked that way: the ids behind the hashes are the same, and anyone who could decode the old hashes still
+can. See [Security](security.md#rotating-the-salt).

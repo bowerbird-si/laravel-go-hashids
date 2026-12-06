@@ -22,11 +22,11 @@ func TestManager(t *testing.T) {
 		t.Errorf("Names() = %v", got)
 	}
 	main, err := m.Connection("")
-	if err != nil || main != m.Default() {
+	if err != nil || !sameConnection(main, m.Default()) {
 		t.Errorf(`Connection("") = %v, %v; want the default connection`, main, err)
 	}
 	orders, err := m.Connection("orders")
-	if err != nil || orders == nil || orders == m.Default() {
+	if err != nil || orders == nil || sameConnection(orders, m.Default()) {
 		t.Errorf(`Connection("orders") = %v, %v; want a connection of its own`, orders, err)
 	}
 	if _, err := m.Connection("unknown"); !errors.Is(err, ErrUnknownConnection) {
@@ -38,7 +38,7 @@ func TestManager(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.DefaultName() != "orders" || other.Default() != orders || m.DefaultName() != "main" {
+	if other.DefaultName() != "orders" || !sameConnection(other.Default(), orders) || m.DefaultName() != "main" {
 		t.Errorf("WithDefault: %q against %q", other.DefaultName(), m.DefaultName())
 	}
 	if _, err := m.WithDefault("unknown"); !errors.Is(err, ErrUnknownConnection) {
@@ -72,11 +72,88 @@ func TestManager(t *testing.T) {
 	if numbers, err := m.DecodeUint64(hash); err != nil || !slices.Equal(numbers, []uint64{1, 2, 3}) {
 		t.Errorf("DecodeUint64(%q) = %v, %v", hash, numbers, err)
 	}
+	// The arbitrary-size encoder and decoder are forwarded like the others.
+	defaults, err := New(cfg.Connections["main"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := defaults.EncodeBig(bigOne(), bigOne())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.EncodeBig(bigOne(), bigOne()); err != nil || got != pair {
+		t.Errorf("EncodeBig(1, 1) = %q, %v; want %q", got, err, pair)
+	}
+	if values, err := m.DecodeBig(pair); err != nil || len(values) != 2 || values[0].Cmp(bigOne()) != 0 || values[1].Cmp(bigOne()) != 0 {
+		t.Errorf("DecodeBig(%q) = %v, %v", pair, values, err)
+	}
 	if got, err := m.EncodeHex("deadbeef"); err != nil || got != "wpVL4j9g" {
 		t.Errorf("EncodeHex = %q, %v", got, err)
 	}
 	if got, err := m.DecodeHex("wpVL4j9g"); err != nil || got != "deadbeef" {
 		t.Errorf("DecodeHex = %q, %v", got, err)
+	}
+}
+
+// sameConnection reports whether two handles work as the same connection. A Manager hands out a
+// copy, so two handles of one connection are not one pointer.
+func sameConnection(a, b *Codec) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a == b || a.Config() == b.Config()
+}
+
+// A handle is the caller's own. Overwriting it changes neither the Manager that handed it out
+// nor a Manager made from that one by WithDefault.
+func TestManagerHandsOutCopies(t *testing.T) {
+	cfg := DefaultManagerConfig()
+	cfg.Connections["main"] = Config{Salt: "main"}
+	cfg.Connections["orders"] = Config{Salt: "orders", MinLength: 8}
+	m, err := NewManager(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := m.WithDefault("orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainHash, err := m.Encode(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordersHash, err := other.Encode(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsalted, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, handle := range map[string]func() (*Codec, error){
+		`Connection("")`:        func() (*Codec, error) { return m.Connection("") },
+		`Connection("orders")`:  func() (*Codec, error) { return m.Connection("orders") },
+		"Default":               func() (*Codec, error) { return m.Default(), nil },
+		"WithDefault's Default": func() (*Codec, error) { return other.Default(), nil },
+	} {
+		c, err := handle()
+		if err != nil || c == nil {
+			t.Fatalf("%s: %v, %v", name, c, err)
+		}
+		*c = *unsalted
+		if again, err := handle(); err != nil || sameConnection(again, unsalted) {
+			t.Errorf("%s: the next handle is the one just overwritten (%v)", name, err)
+		}
+	}
+	// Both managers still encode and decode with the salt of their own connection.
+	if got, err := m.Encode(1); err != nil || got != mainHash {
+		t.Errorf("after overwriting the handles, Encode(1) = %q, %v; want %q", got, err, mainHash)
+	}
+	if numbers, err := m.Decode(mainHash); err != nil || !slices.Equal(numbers, []int64{1}) {
+		t.Errorf("after overwriting the handles, Decode(%q) = %v, %v", mainHash, numbers, err)
+	}
+	if got, err := other.Encode(1); err != nil || got != ordersHash {
+		t.Errorf("after overwriting the handles, WithDefault's Encode(1) = %q, %v; want %q", got, err, ordersHash)
 	}
 }
 
@@ -134,6 +211,8 @@ func TestNilManager(t *testing.T) {
 		checks := map[string]func() error{
 			"Encode":       func() error { _, err := m.Encode(1); return err },
 			"EncodeUint64": func() error { _, err := m.EncodeUint64(1); return err },
+			"EncodeBig":    func() error { _, err := m.EncodeBig(bigOne()); return err },
+			"DecodeBig":    func() error { _, err := m.DecodeBig("jR"); return err },
 			"Decode":       func() error { _, err := m.Decode("jR"); return err },
 			"DecodeUint64": func() error { _, err := m.DecodeUint64("jR"); return err },
 			"DecodeID":     func() error { _, err := m.DecodeID("jR"); return err },
@@ -173,5 +252,30 @@ func TestManagerFormattingKeepsSaltsOut(t *testing.T) {
 		if strings.Contains(text, "a secret") {
 			t.Errorf("%q names the salt", text)
 		}
+	}
+}
+
+// PHP reads "0" as the default connection and a name with a dot as a path into nested config.
+// Go takes a name as it is.
+func TestConnectionNamesAreLiteral(t *testing.T) {
+	cfg := DefaultManagerConfig()
+	for _, name := range []string{"0", "a.b", "main.a"} {
+		cfg.Connections[name] = Config{Salt: name}
+	}
+	m, err := NewManager(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Names(); !slices.Equal(got, []string{"0", "a.b", "main", "main.a"}) {
+		t.Errorf("Names() = %v", got)
+	}
+	for _, name := range []string{"0", "a.b", "main.a"} {
+		c, err := m.Connection(name)
+		if err != nil || c.Config().Salt != name {
+			t.Errorf("Connection(%q) = %v, %v; want the connection with that name", name, c, err)
+		}
+	}
+	if c, err := m.Connection(""); err != nil || c.Config().Salt != "" {
+		t.Errorf(`Connection("") = %v, %v; want main`, c, err)
 	}
 }

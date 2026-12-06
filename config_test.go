@@ -1,6 +1,8 @@
 package hashids
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -245,4 +247,106 @@ func TestFormattingKeepsTheSaltOut(t *testing.T) {
 			t.Errorf("a nil pointer prints as %q", got)
 		}
 	}
+}
+
+// JSON would carry the salt, so a Config is not marshalled, on its own or in a container. A
+// Config can still be read from JSON.
+func TestConfigIsNotMarshalled(t *testing.T) {
+	const salt = "a secret salt"
+	cfg := Config{Salt: salt, MinLength: 8}
+	manager := ManagerConfig{Default: "main", Connections: map[string]Config{"main": cfg}}
+	for name, value := range map[string]any{
+		"Config": cfg, "*Config": &cfg,
+		"map": map[string]Config{"main": cfg}, "slice": []Config{cfg},
+		"ManagerConfig": manager, "*ManagerConfig": &manager,
+	} {
+		text, err := json.Marshal(value)
+		if err == nil || strings.Contains(err.Error(), salt) {
+			t.Errorf("%s marshals to %s with error %v; want a refusal without the salt", name, text, err)
+		}
+	}
+	var read Config
+	if err := json.Unmarshal([]byte(`{"Salt":"from a file","MinLength":3}`), &read); err != nil || read != (Config{Salt: "from a file", MinLength: 3}) {
+		t.Errorf("Unmarshal = %v, %v; want the config it was given", read, err)
+	}
+}
+
+// The two handlers of log/slog, as applications use them: whatever they are given, a value, a
+// pointer, a nil pointer or a map of configs, the salt stays out of the line.
+func TestLoggingThroughTheHandlers(t *testing.T) {
+	const salt = "a secret salt"
+	cfg := Config{Salt: salt}
+	c, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mc := DefaultManagerConfig()
+	mc.Connections["main"] = cfg
+	m, err := NewManager(mc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := []struct {
+		name  string
+		value any
+	}{
+		{"Config", cfg}, {"*Config", &cfg}, {"Codec", *c}, {"*Codec", c}, {"nil *Codec", (*Codec)(nil)},
+		{"Manager", *m}, {"*Manager", m}, {"nil *Manager", (*Manager)(nil)},
+		{"ManagerConfig", mc}, {"*ManagerConfig", &mc},
+		{"map of Config", map[string]Config{"main": cfg}}, {"slice of Config", []Config{cfg}},
+	}
+	handlers := map[string]func(*bytes.Buffer) slog.Handler{
+		"TextHandler": func(b *bytes.Buffer) slog.Handler { return slog.NewTextHandler(b, nil) },
+		"JSONHandler": func(b *bytes.Buffer) slog.Handler { return slog.NewJSONHandler(b, nil) },
+	}
+	for handler, newHandler := range handlers {
+		var buf bytes.Buffer
+		logger := slog.New(newHandler(&buf))
+		for _, v := range values {
+			logger.Info("value", "it", v.value)
+			logger.Info("any", slog.Any("it", v.value))
+			logger.Info("group", slog.Group("g", slog.Any("it", v.value)))
+		}
+		text := buf.String()
+		// A nil pointer makes slog write its own "LogValue panicked" diagnostic, which has line
+		// feeds in it: the records are counted, not the lines.
+		if records := strings.Count(text, "INFO"); records != 3*len(values) {
+			t.Errorf("%s wrote %d records, want %d:\n%s", handler, records, 3*len(values), text)
+		}
+		if strings.Contains(text, salt) {
+			t.Errorf("%s wrote the salt:\n%s", handler, text)
+		}
+		if !strings.Contains(text, "MinLength:0") || !strings.Contains(text, "Connections:") {
+			t.Errorf("%s wrote no description of the config or the manager:\n%s", handler, text)
+		}
+	}
+}
+
+// PHP's constructor throws for an empty alphabet. A zero Config has to be the default connection,
+// so an empty Alphabet selects DefaultAlphabet.
+func TestEmptyAlphabetIsTheDefault(t *testing.T) {
+	empty, err := New(Config{Alphabet: "", Salt: "a salt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.Config().Alphabet != DefaultAlphabet {
+		t.Errorf("an empty alphabet gives %q", empty.Config().Alphabet)
+	}
+	explicit, err := New(Config{Alphabet: DefaultAlphabet, Salt: "a salt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := empty.Encode(1, 2, 3)
+	if err != nil || got != mustHash(t, explicit, 1, 2, 3) {
+		t.Errorf("Encode(1, 2, 3) = %q, %v with an empty alphabet; the default alphabet gives %q", got, err, mustHash(t, explicit, 1, 2, 3))
+	}
+}
+
+func mustHash(t *testing.T, c *Codec, numbers ...int64) string {
+	t.Helper()
+	hash, err := c.Encode(numbers...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hash
 }
