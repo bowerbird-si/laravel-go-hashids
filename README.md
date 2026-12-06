@@ -215,6 +215,12 @@ tested on 64-bit platforms; `hashids` also builds and passes its tests on 32-bit
 56 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
+<!-- kit:related -->
+## Related packages
+
+- [`laravel-rust-hashids`](https://github.com/bowerbird-si/laravel-rust-hashids): the Rust version of this package.
+<!-- /kit:related -->
+
 ## Contributing
 
 Issues and pull requests are welcome, of any size: bug reports, failing test cases, docs fixes, new

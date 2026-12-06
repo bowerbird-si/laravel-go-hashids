@@ -2,7 +2,7 @@
 
 Go port of vinkla/hashids for reversible, URL-safe id hashes with named connections in Laravel for Go.
 
-This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/1f7f588764c914e6abf4422ffcd0aca848cf0b9d/STANDARDS.md)
+This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/b894efc76b102536bf11fa2fa3f8d7ce755c08b7/STANDARDS.md)
 at the kit commit pinned in `kit.toml`. The skills in `.agents/skills/` teach the workflows; read the
 matching one before you start:
 
