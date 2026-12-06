@@ -1,0 +1,9 @@
+go test fuzz v1
+string("0")
+string("")
+uint16(3)
+uint16(16390)
+string("0")
+string("9227000000000000000")
+string("0")
+byte('\x01')

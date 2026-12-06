@@ -106,11 +106,11 @@ func (r *run) encode(s fixtureStep) outcome {
 		// A float, a boolean or an array with keys has no Go argument to compare with.
 		return outcome{kind: unsupported, detail: "encode of " + kind + " input"}
 	case "not-a-number":
-		// PHP gives "" for what Go's typed arguments can't hold.
+		// PHP gives "" for what Go's typed arguments can't hold. No Go call was made, so the
+		// step says nothing about parity: a case needs another step that compares something.
 		if s.PHP.Throws == nil && phpString(r.t, s.PHP) == "" {
-			return outcome{}
+			return outcome{uncompared: true}
 		}
-		return r.difference("PHP hashes input Go's arguments can't hold")
 	}
 	got, err := c.EncodeBig(values...)
 	out := r.compareString(s, got, err)

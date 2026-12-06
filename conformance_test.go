@@ -97,7 +97,13 @@ func TestConformance(t *testing.T) {
 					r.results[i] = out.value
 					switch out.kind {
 					case equal:
+						if out.uncompared {
+							t.Logf("step %d (%s) answers itself: nothing of Go was called", i, c.Steps[i].Call)
+						} else {
+							r.compared++
+						}
 					case different:
+						r.compared++
 						if !r.allowed(out.reason) {
 							t.Fatalf("%s/%s, step %d (%s): Go differs from PHP: %s", group, c.ID, i, c.Steps[i].Call, out.detail)
 						}
@@ -119,7 +125,8 @@ func TestConformance(t *testing.T) {
 				switch {
 				case r.lenient > 0:
 					count.lenient++
-				case r.unsupported > 0:
+				case r.compared == 0, r.unsupported > 0:
+					// A case where Go wasn't called once, or not for every step, isn't strict.
 					count.partial++
 				default:
 					count.strict++
@@ -247,10 +254,11 @@ const (
 )
 
 type outcome struct {
-	kind   outcomeKind
-	reason string // for different: the ability that documents the difference
-	detail string // for different and unsupported: what happened
-	value  any    // a string, a []*big.Int or a handle name, for later steps to refer to
+	kind       outcomeKind
+	uncompared bool   // equal without a Go call: the step says nothing about parity
+	reason     string // for different: the ability that documents the difference
+	detail     string // for different and unsupported: what happened
+	value      any    // a string, a []*big.Int or a handle name, for later steps to refer to
 }
 
 // run is one fixture case: PHP's steps against Go instances.
@@ -260,6 +268,7 @@ type run struct {
 	differences map[string]bool
 	codecs      map[string]*Codec // by PHP's handle name
 	results     []any
+	compared    int
 	lenient     int
 	unsupported int
 }

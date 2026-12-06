@@ -1,0 +1,6 @@
+go test fuzz v1
+string("^7")
+string("")
+uint16(7)
+uint16(97)
+string("0000000")

@@ -142,7 +142,7 @@ func (b *bridge) connection(name string) (*hashids.Codec, error) {
 // refused compares a call Go refused.
 func (b *bridge) refused(s fixtureStep, err error) outcome {
 	if s.PHP.Throws != nil {
-		return outcome{} // both refuse
+		return outcome{uncompared: errors.Is(err, errInvalid)} // both refuse; a value Go's Config can't hold calls nothing
 	}
 	return b.difference(reasonNone, "PHP answers, Go refuses: "+err.Error())
 }
@@ -150,7 +150,7 @@ func (b *bridge) refused(s fixtureStep, err error) outcome {
 // connectionRefused is refused for a named connection: three reasons are documented.
 func (b *bridge) connectionRefused(s fixtureStep, name string, err error) outcome {
 	if s.PHP.Throws != nil {
-		return outcome{}
+		return outcome{uncompared: errors.Is(err, errInvalid)}
 	}
 	switch {
 	case !errors.Is(err, errInvalid) && name == "alternative":
@@ -225,7 +225,7 @@ func (b *bridge) managerConnection(s fixtureStep) outcome {
 // the application wrote; the keys it lacks take the defaults.
 func (b *bridge) compareConfig(c *hashids.Codec, want map[string]any) outcome {
 	if len(want) == 0 {
-		return outcome{}
+		return outcome{uncompared: true} // nothing to compare
 	}
 	got := c.Config()
 	for _, key := range []string{"salt", "length", "alphabet"} {
@@ -515,7 +515,7 @@ func (b *bridge) call(s fixtureStep) outcome {
 		})
 	}
 	if s.PHP.Throws != nil {
-		return outcome{} // Go's Manager has no such method either: the call doesn't compile.
+		return outcome{uncompared: true} // Go's Manager has no such method either: the call doesn't compile.
 	}
 	return unsupported("a call of " + method)
 }
@@ -637,7 +637,7 @@ func (b *bridge) factoryMake(s fixtureStep) outcome {
 	if refused {
 		// Go's Config can't hold the value, so there is nothing to build.
 		if s.PHP.Throws != nil {
-			return outcome{}
+			return outcome{uncompared: true}
 		}
 		return b.difference(reasonNone, "PHP builds a connection Go's Config can't describe")
 	}

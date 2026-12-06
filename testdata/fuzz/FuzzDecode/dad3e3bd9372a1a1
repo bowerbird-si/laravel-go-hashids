@@ -1,0 +1,6 @@
+go test fuzz v1
+string("\v")
+string("abc0127歌89ABCXZY")
+uint16(98)
+uint16(16384)
+string("0")

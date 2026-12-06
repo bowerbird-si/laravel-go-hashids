@@ -4,6 +4,8 @@ import (
 	"errors"
 	"math"
 	"math/big"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -288,6 +290,21 @@ func TestDecodeHexIsStrict(t *testing.T) {
 			t.Errorf("DecodeHex(%q) = %q, %v; want ErrInvalidHash", hash, got, err)
 		}
 	}
+	// A number above PHP_INT_MAX reaches PHP's dechex() as a string and throws TypeError. In Go
+	// every hash that didn't come from EncodeHex is refused alike; nothing throws.
+	bigHash, err := c.EncodeUint64(math.MaxUint64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wideHash, err := c.EncodeBig(new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{bigHash, wideHash} {
+		if got, err := c.DecodeHex(hash); !errors.Is(err, ErrInvalidHash) || got != "" {
+			t.Errorf("DecodeHex(%q) = %q, %v; want ErrInvalidHash", hash, got, err)
+		}
+	}
 	// A number's digits can be a chunk of EncodeHex: 31 is 0x1f, which encodes the hex "f".
 	for _, tt := range []struct{ hex, hash string }{{"f", "XW"}, {"ff", "wRz"}, {"0", "BX"}, {"00", "x6J"}} {
 		if got, err := c.EncodeHex(tt.hex); err != nil || got != tt.hash {
@@ -356,5 +373,152 @@ func TestDecodeErrorsOmitTheHash(t *testing.T) {
 	long := hash + strings.Repeat("k", 5000)
 	if _, err := c.Decode(long); !errors.Is(err, ErrTooLong) || strings.Contains(err.Error(), "kk") {
 		t.Errorf("Decode of a hash beyond MaxBytes: %v", err)
+	}
+}
+
+// The three encoders give the same hash or the same error, and the three decoders the same
+// numbers or the same error. The byte limit is the place to look: the arbitrary-size encoder
+// refuses by a lower bound on the hash's length, and a bound that counted a digit twice made it
+// reject a hash of exactly MaxBytes that the other encoders returned.
+func TestEncodersAndDecodersAgree(t *testing.T) {
+	rng := rand.New(rand.NewPCG(2026, 12))
+	for _, maxBytes := range []int{1, 2, 5, 8, 9, 12, 13, 40, 100, 257, DefaultMaxBytes, MaxMaxBytes} {
+		c, err := New(Config{MaxBytes: maxBytes, MinLength: min(3, maxBytes)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 400 {
+			list := make([]uint64, 1+rng.IntN(12))
+			for i := range list {
+				// Small numbers, numbers near the 64-bit limit and anything between.
+				switch rng.IntN(4) {
+				case 0:
+					list[i] = uint64(rng.IntN(1000))
+				case 1:
+					list[i] = math.MaxUint64 - uint64(rng.IntN(1000))
+				default:
+					list[i] = rng.Uint64() >> rng.IntN(64)
+				}
+			}
+			wide := make([]*big.Int, len(list))
+			for i, n := range list {
+				wide[i] = new(big.Int).SetUint64(n)
+			}
+			fast, fastErr := c.EncodeUint64(list...)
+			slow, slowErr := c.EncodeBig(wide...)
+			if (fastErr == nil) != (slowErr == nil) || fast != slow {
+				t.Fatalf("MaxBytes %d, %v: EncodeUint64 = %q, %v; EncodeBig = %q, %v",
+					maxBytes, list, fast, fastErr, slow, slowErr)
+			}
+			if fastErr != nil {
+				if !errors.Is(fastErr, ErrTooLong) {
+					t.Fatalf("MaxBytes %d, %v: %v", maxBytes, list, fastErr)
+				}
+				continue
+			}
+			fromBig, bigErr := c.DecodeBig(fast)
+			if bigErr != nil || !slices.EqualFunc(fromBig, wide, func(a, b *big.Int) bool { return a.Cmp(b) == 0 }) {
+				t.Fatalf("MaxBytes %d: DecodeBig(%q) = %v, %v; want %v", maxBytes, fast, fromBig, bigErr, list)
+			}
+			fromFast, fastErr := c.DecodeUint64(fast)
+			if fastErr != nil || !slices.Equal(fromFast, list) {
+				t.Fatalf("MaxBytes %d: DecodeUint64(%q) = %v, %v; want %v", maxBytes, fast, fromFast, fastErr, list)
+			}
+		}
+	}
+}
+
+func TestByteLimitRegression(t *testing.T) {
+	c, err := New(Config{MaxBytes: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Eight-character hashes that fill MaxBytes exactly.
+	for _, tt := range []struct {
+		numbers []uint64
+		want    string
+	}{
+		{[]uint64{31, 31, 31, 31}, "3NiziZil"},
+		{[]uint64{32, 32, 32, 32}, "7GsNsDsG"},
+	} {
+		if got, err := c.EncodeUint64(tt.numbers...); err != nil || got != tt.want {
+			t.Fatalf("EncodeUint64(%v) = %q, %v; want %q", tt.numbers, got, err, tt.want)
+		}
+		wide := make([]*big.Int, len(tt.numbers))
+		ints := make([]int64, len(tt.numbers))
+		for i, n := range tt.numbers {
+			wide[i], ints[i] = new(big.Int).SetUint64(n), int64(n)
+		}
+		if got, err := c.EncodeBig(wide...); err != nil || got != tt.want {
+			t.Errorf("EncodeBig(%v) = %q, %v; want %q", tt.numbers, got, err, tt.want)
+		}
+		if got, err := c.Encode(ints...); err != nil || got != tt.want {
+			t.Errorf("Encode(%v) = %q, %v; want %q", ints, got, err, tt.want)
+		}
+		for name, decode := range map[string]func(string) error{
+			"Decode":       func(h string) error { _, err := c.Decode(h); return err },
+			"DecodeUint64": func(h string) error { _, err := c.DecodeUint64(h); return err },
+			"DecodeBig":    func(h string) error { _, err := c.DecodeBig(h); return err },
+		} {
+			if err := decode(tt.want); err != nil {
+				t.Errorf("%s(%q): %v", name, tt.want, err)
+			}
+		}
+	}
+}
+
+// Hashes that no encoder writes are refused before any work: one shorter than MinLength and one
+// whose first character the codec doesn't know.
+func TestDecodeRejectsEarly(t *testing.T) {
+	c, err := New(Config{MinLength: MaxMinLength})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{"jR", "VolejRejNm", "éR", "\xffR"} {
+		if _, err := c.Decode(hash); !errors.Is(err, ErrInvalidHash) {
+			t.Errorf("Decode(%q): %v; want ErrInvalidHash", hash, err)
+		}
+	}
+}
+
+// bigDigits is where a number becomes digits. It divides the limbs itself, so it is checked
+// against math/big, one division per digit, around every boundary a limb and a group have.
+func TestBigDigits(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 11))
+	one := big.NewInt(1)
+	slowDigits := func(value, base *big.Int) []int32 {
+		v, remainder := new(big.Int).Set(value), new(big.Int)
+		var out []int32
+		for {
+			v.QuoRem(v, base, remainder)
+			out = append(out, int32(remainder.Uint64()))
+			if v.Sign() == 0 {
+				return out
+			}
+		}
+	}
+	for _, length := range []int64{2, 16, 36, 54, 94, 166, 255, 256} {
+		base := big.NewInt(length)
+		// 0, 1 and every power of the base, with the numbers on either side of it.
+		values := []*big.Int{big.NewInt(0), big.NewInt(1)}
+		for k := int64(1); k <= 128; k++ {
+			power := new(big.Int).Exp(base, big.NewInt(k), nil)
+			values = append(values, new(big.Int).Sub(power, one), power, new(big.Int).Add(power, one))
+		}
+		for range 40 {
+			value := new(big.Int)
+			for range 1 + rng.IntN(24) {
+				value.Lsh(value, 64)
+				value.Or(value, new(big.Int).SetUint64(rng.Uint64()))
+			}
+			values = append(values, value)
+		}
+		var out []int32
+		for _, value := range values {
+			out = bigDigits(value, base, out)
+			if want := slowDigits(value, base); !slices.Equal(out, want) {
+				t.Fatalf("base %d, a %d-bit number: %d digits, want %d", length, value.BitLen(), len(out), len(want))
+			}
+		}
 	}
 }

@@ -1,6 +1,10 @@
 package hashids
 
-import "math/big"
+import (
+	"math"
+	"math/big"
+	"math/bits"
+)
 
 // shuffled is PHP's protected shuffle($alphabet, $salt): a Fisher-Yates pass that the salt
 // drives. It returns alphabet itself when the salt is empty.
@@ -44,17 +48,52 @@ func (c *Codec) positions(alphabet []rune, pos []int32) {
 	}
 }
 
-// bigDigits returns the digits of value in base, the last digit first, and leaves value alone:
-// PHP's protected hash($input, $alphabet) before the digits are spelled. It reuses out's space.
+// bigDigits returns the digits of value in base, the last digit first: PHP's protected
+// hash($input, $alphabet) before the digits are spelled. It reuses out's space and leaves value
+// alone.
+//
+// math/big has no division by a small number: [big.Int.QuoRem] allocates the quotient and walks
+// all of it for every digit. The limbs are divided directly instead, base^k at a time.
 func bigDigits(value, base *big.Int, out []int32) []int32 {
-	v, remainder := new(big.Int), new(big.Int)
-	v.Set(value)
 	out = out[:0]
+	b := base.Uint64()
+	if value.Sign() == 0 {
+		return append(out, 0)
+	}
+	// value.Bytes() is big-endian and as short as the number allows: its last byte is the least
+	// significant, so it starts limb 0.
+	data := value.Bytes()
+	limbs := make([]uint64, (value.BitLen()+63)/64)
+	for i, x := range data {
+		least := len(data) - 1 - i
+		limbs[least/8] |= uint64(x) << (8 * (least % 8))
+	}
+	// The largest power of base below 2^64: k digits per pass over the limbs.
+	divisor, k := b, 1
+	for divisor <= math.MaxUint64/b {
+		divisor *= b
+		k++
+	}
 	for {
-		v.QuoRem(v, base, remainder)
-		out = append(out, int32(remainder.Uint64()))
-		if v.Sign() == 0 {
+		var rest uint64
+		for i := len(limbs) - 1; i >= 0; i-- {
+			quotient, remainder := bits.Div64(rest, limbs[i], divisor)
+			limbs[i], rest = quotient, remainder
+		}
+		for len(limbs) > 0 && limbs[len(limbs)-1] == 0 {
+			limbs = limbs[:len(limbs)-1]
+		}
+		if len(limbs) == 0 {
+			// The last group: its digits, not the ones in front of the number.
+			for rest > 0 {
+				out = append(out, int32(rest%b))
+				rest /= b
+			}
 			return out
+		}
+		for range k {
+			out = append(out, int32(rest%b))
+			rest /= b
 		}
 	}
 }

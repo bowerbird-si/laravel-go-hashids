@@ -1,0 +1,6 @@
+go test fuzz v1
+string("世界")
+string("😀😁😂🤣😃😄01C😅😆😉😊😋😎😍😘🥰")
+uint16(9)
+uint16(1)
+string("")

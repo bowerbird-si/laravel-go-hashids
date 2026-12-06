@@ -7,10 +7,16 @@ import (
 	"testing"
 )
 
-// fuzzCodec builds a Codec from fuzzed settings, or skips when New rejects them.
-func fuzzCodec(t testing.TB, salt, alphabet string, minLength uint16) *Codec {
+// fuzzCodec builds a Codec from fuzzed settings, or skips when New rejects them. The lengths are
+// taken below their maximums, so that most settings build.
+func fuzzCodec(t testing.TB, salt, alphabet string, minLength, maxBytes uint16) *Codec {
 	t.Helper()
-	c, err := New(Config{Salt: salt, Alphabet: alphabet, MinLength: int(minLength)})
+	c, err := New(Config{
+		Salt:      salt,
+		Alphabet:  alphabet,
+		MinLength: int(minLength) % (MaxMinLength + 1),
+		MaxBytes:  int(maxBytes) % (MaxMaxBytes + 1),
+	})
 	if err != nil {
 		if !errors.Is(err, ErrInvalidOption) {
 			t.Fatalf("New: %v", err)
@@ -77,19 +83,20 @@ var fuzzHashes = []string{
 	"", "jR", "gY", "o2fXhV", "wpVL4j9g", "  jR  ", "jR\n", "j!", "\xff", "jR\xff", "ggY", "jggY",
 	"r912Gwjo8KRjYU8", "r912Gwjo8KRjYc8", "Ewi5", "wRz", "f", "a", "aba", "abcd", "0101010h00C0S10h1010101",
 	"a" + strings.Repeat("g", 300) + "Ya", strings.Repeat("g", 5000), "j" + strings.Repeat("f", 2000),
+	"3NiziZil", "7GsNsDsG",
 }
 
 // FuzzDecode checks that no input makes a decoder panic, misreport or accept a hash that
-// Encode doesn't give back.
+// Encode doesn't give back. Every setting is varied, byte limit included.
 func FuzzDecode(f *testing.F) {
 	for _, hash := range fuzzHashes {
-		f.Add("", "", uint16(0), hash)
-		f.Add("this is my salt", "xzal86grmb4jhysfoqp3we7291kuct5iv0nd", uint16(30), hash)
-		f.Add("abc", "cfhistuCFHISTU01", uint16(23), hash)
-		f.Add("世界", "😀😁😂🤣😃😄😅😆😉😊😋😎😍😘🥰😗", uint16(9), hash)
+		f.Add("", "", uint16(0), uint16(0), hash)
+		f.Add("this is my salt", "xzal86grmb4jhysfoqp3we7291kuct5iv0nd", uint16(30), uint16(8), hash)
+		f.Add("abc", "cfhistuCFHISTU01", uint16(23), uint16(16384), hash)
+		f.Add("世界", "😀😁😂🤣😃😄😅😆😉😊😋😎😍😘🥰😗", uint16(9), uint16(1), hash)
 	}
-	f.Fuzz(func(t *testing.T, salt, alphabet string, minLength uint16, hash string) {
-		c := fuzzCodec(t, salt, alphabet, minLength)
+	f.Fuzz(func(t *testing.T, salt, alphabet string, minLength, maxBytes uint16, hash string) {
+		c := fuzzCodec(t, salt, alphabet, minLength, maxBytes)
 		numbers, err := c.DecodeBig(hash)
 		if err != nil {
 			if !errors.Is(err, ErrInvalidHash) || numbers != nil {
@@ -111,14 +118,20 @@ func FuzzDecode(f *testing.F) {
 	})
 }
 
-// FuzzRoundTrip checks that every number EncodeBig accepts comes back from every decoder.
+// FuzzRoundTrip checks that every number an encoder accepts comes back from every decoder, and
+// that the encoders give the same hash wherever their inputs overlap. It starts from each of
+// them, on varied settings.
 func FuzzRoundTrip(f *testing.F) {
-	for _, numbers := range [][3]string{{"1", "2", "3"}, {"0", "0", "0"}, {"18446744073709551615", "9223372036854775808", "1"}, {"340282366920938463463374607431768211456", "", ""}} {
-		f.Add("", "", uint16(0), numbers[0], numbers[1], numbers[2])
-		f.Add("this is my salt", "", uint16(40), numbers[0], numbers[1], numbers[2])
+	for _, numbers := range [][3]string{
+		{"1", "2", "3"}, {"0", "0", "0"}, {"18446744073709551615", "9223372036854775808", "1"},
+		{"340282366920938463463374607431768211456", "", ""}, {"31", "31", "31"}, {"deadBEEF", "", ""},
+	} {
+		f.Add("", "", uint16(0), uint16(0), numbers[0], numbers[1], numbers[2], uint8(0))
+		f.Add("this is my salt", "", uint16(40), uint16(16384), numbers[0], numbers[1], numbers[2], uint8(1))
+		f.Add("", "", uint16(0), uint16(8), numbers[0], numbers[1], numbers[2], uint8(2))
 	}
-	f.Fuzz(func(t *testing.T, salt, alphabet string, minLength uint16, first, second, third string) {
-		c := fuzzCodec(t, salt, alphabet, minLength)
+	f.Fuzz(func(t *testing.T, salt, alphabet string, minLength, maxBytes uint16, first, second, third string, start uint8) {
+		c := fuzzCodec(t, salt, alphabet, minLength, maxBytes)
 		var numbers []*big.Int
 		for _, digits := range []string{first, second, third} {
 			if n, ok := new(big.Int).SetString(digits, 10); ok && n.Sign() >= 0 && n.BitLen() < 4096 {
@@ -128,16 +141,51 @@ func FuzzRoundTrip(f *testing.F) {
 		if len(numbers) == 0 {
 			t.Skip()
 		}
-		hash, err := c.EncodeBig(numbers...)
+		var hash string
+		var err error
+		switch start % 3 {
+		case 0:
+			hash, err = c.EncodeBig(numbers...)
+		case 1:
+			// The uint64 encoder: a number above its range is taken modulo 2^64.
+			uints := make([]uint64, len(numbers))
+			for i, n := range numbers {
+				uints[i] = new(big.Int).And(n, new(big.Int).SetUint64(^uint64(0))).Uint64()
+				numbers[i] = new(big.Int).SetUint64(uints[i])
+			}
+			hash, err = c.EncodeUint64(uints...)
+		default:
+			// The hexadecimal encoder, when the first argument is hexadecimal text.
+			hash, err = c.EncodeHex(first)
+			if err != nil {
+				if !errors.Is(err, ErrInvalidHex) && !errors.Is(err, ErrTooLong) {
+					t.Fatalf("EncodeHex(%q): %v", first, err)
+				}
+				t.Skip()
+			}
+			hex, err := c.DecodeHex(hash)
+			if err != nil {
+				t.Fatalf("DecodeHex(%q) = %v; it is EncodeHex(%q)", hash, err, first)
+			}
+			if again, err := c.EncodeHex(hex); err != nil || again != hash {
+				t.Fatalf("EncodeHex(DecodeHex(%q)) = %q, %v; hex %q", hash, again, err, hex)
+			}
+			numbers, err = c.DecodeBig(hash)
+			if err != nil {
+				t.Fatalf("DecodeBig(%q) = %v; it is EncodeHex(%q)", hash, err, first)
+			}
+			checkDecoded(t, c, hash, numbers)
+			return
+		}
 		if err != nil {
 			if !errors.Is(err, ErrTooLong) {
-				t.Fatalf("EncodeBig(%v): %v", numbers, err)
+				t.Fatalf("encoding %v: %v", numbers, err)
 			}
 			t.Skip()
 		}
 		back, err := c.DecodeBig(hash)
 		if err != nil {
-			t.Fatalf("DecodeBig(%q) = %v; it is EncodeBig(%v)", hash, err, numbers)
+			t.Fatalf("DecodeBig(%q) = %v; it is the encoding of %v", hash, err, numbers)
 		}
 		checkDecoded(t, c, hash, back)
 		for i := range back {
@@ -145,17 +193,27 @@ func FuzzRoundTrip(f *testing.F) {
 				t.Fatalf("DecodeBig(%q)[%d] = %s, want %s", hash, i, back[i], numbers[i])
 			}
 		}
-		if len(numbers) <= 20 {
-			uints := make([]uint64, len(numbers))
-			fits := true
-			for i, n := range numbers {
-				fits = fits && n.IsUint64()
+		// The narrower encoders take the numbers that fit and give the same hash.
+		uints, ints := make([]uint64, len(numbers)), make([]int64, len(numbers))
+		fitsUint, fitsInt := true, true
+		for i, n := range numbers {
+			fitsUint = fitsUint && n.IsUint64()
+			fitsInt = fitsInt && n.IsInt64()
+			if n.IsUint64() {
 				uints[i] = n.Uint64()
 			}
-			if fits {
-				if again, err := c.EncodeUint64(uints...); err != nil || again != hash {
-					t.Fatalf("EncodeUint64(%v) = %q, %v; EncodeBig gives %q", uints, again, err, hash)
-				}
+			if n.IsInt64() {
+				ints[i] = n.Int64()
+			}
+		}
+		if fitsUint {
+			if again, err := c.EncodeUint64(uints...); err != nil || again != hash {
+				t.Fatalf("EncodeUint64(%v) = %q, %v; EncodeBig gives %q", uints, again, err, hash)
+			}
+		}
+		if fitsInt {
+			if again, err := c.Encode(ints...); err != nil || again != hash {
+				t.Fatalf("Encode(%v) = %q, %v; EncodeBig gives %q", ints, again, err, hash)
 			}
 		}
 	})

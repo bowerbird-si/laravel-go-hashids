@@ -2,7 +2,9 @@
 // HashidsServiceProvider and Hashids facade of vinkla/hashids.
 //
 // Hashids is obfuscation, not encryption. A decoded hash is never a permission check: look the
-// record up and authorise it as with any other id.
+// record up and authorise it as with any other id. A hash that comes from a URL is untrusted
+// input: an invalid one gives an error that matches hashids.ErrInvalidHash, and no decode error
+// repeats the hash.
 package laravelhashids
 
 import (
@@ -104,6 +106,8 @@ func EncodeUint64(ctx context.Context, numbers ...uint64) (string, error) {
 }
 
 // Decode decodes a hash with the default connection. PHP: Hashids::decode($hash).
+//
+// A hash the connection didn't make gives an error that matches hashids.ErrInvalidHash.
 func Decode(ctx context.Context, hash string) ([]int64, error) {
 	return From(ctx).Decode(hash)
 }
@@ -114,6 +118,8 @@ func DecodeUint64(ctx context.Context, hash string) ([]uint64, error) {
 }
 
 // DecodeID decodes a hash of one number with the default connection, such as a route parameter.
+// A hash the connection didn't make, or one of another number of numbers, gives an error that
+// matches hashids.ErrInvalidHash.
 func DecodeID(ctx context.Context, hash string) (int64, error) {
 	return From(ctx).DecodeID(hash)
 }
@@ -126,6 +132,8 @@ func EncodeHex(ctx context.Context, hex string) (string, error) {
 
 // DecodeHex decodes a hash from EncodeHex with the default connection. PHP:
 // Hashids::decodeHex($hash).
+//
+// A hash EncodeHex didn't make gives an error that matches hashids.ErrInvalidHash.
 func DecodeHex(ctx context.Context, hash string) (string, error) {
 	return From(ctx).DecodeHex(hash)
 }
