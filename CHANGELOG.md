@@ -13,3 +13,6 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 - Named connections with a default connection, like the manager of vinkla/hashids.
 - A Laravel for Go package that installs the connections, reads `HASHIDS_*` variables and
   resolves the connections from a request's context, like the facade of vinkla/hashids.
+- A byte limit on hashes, `Config.MaxBytes`, so that decoding untrusted input does bounded work.
+- Typed errors: an invalid hash gives an error that matches `ErrInvalidHash` and never repeats the
+  hash. `Config`, `Codec`, `Manager` and `ManagerConfig` print and log without the salt.

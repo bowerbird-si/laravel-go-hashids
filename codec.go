@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -111,12 +112,18 @@ func encodeBig(c *Codec, numbers []*big.Int) (string, error) {
 			return "", fmt.Errorf("%w: number %d", ErrInvalidNumber, i)
 		}
 	}
-	// A digit holds at most 8 bits, because an alphabet has at most 256 characters.
-	bits := 0
+	// A lower bound on the hash's length in characters, so an oversized input is refused before
+	// any work: every number takes at least one digit, a digit holds at most 8 bits because an
+	// alphabet has at most 256 characters, every number but the last adds a separator, and the
+	// lottery character is one more.
+	minimum := 1
 	for _, n := range numbers {
-		bits += n.BitLen()
+		minimum += 2
+		if bits := n.BitLen(); bits > 1 {
+			minimum += (bits - 1) / 8
+		}
 	}
-	if 2*len(numbers)-1+bits/8 > c.maxBytes {
+	if minimum-1 > c.maxBytes {
 		return "", ErrTooLong
 	}
 
@@ -192,9 +199,11 @@ func (c *Codec) pad(hash []rune, alphabet []rune, sum uint64) string {
 
 // Decode decodes a hash into its numbers: PHP's decode($hash).
 //
-// The hash must be one this Codec produces: whitespace around it, or any changed character, makes
-// it invalid, and every error matches ErrInvalidHash. A number above math.MaxInt64 matches
-// ErrOutOfRange too; use DecodeUint64 or DecodeBig for those.
+// A hash decodes only as it is: whitespace around it makes it invalid, and so does any change
+// that makes it a string this Codec would not produce. That doesn't vouch for the number: a
+// changed character can be the valid hash of another number, and another Codec with the same
+// settings gives the same hashes. Every error matches ErrInvalidHash. A number above
+// math.MaxInt64 matches ErrOutOfRange too; use DecodeUint64 or DecodeBig for those.
 func (c *Codec) Decode(hash string) ([]int64, error) {
 	values, err := c.DecodeUint64(hash)
 	if err != nil {
@@ -332,6 +341,10 @@ func (c *Codec) payload(hash string) ([]rune, error) {
 		return nil, ErrInvalidHash
 	}
 	runes := []rune(hash)
+	if len(runes) < c.minLength {
+		// Encode pads every hash to MinLength characters, so a shorter one is never one of its own.
+		return nil, ErrInvalidHash
+	}
 	guards := len(c.alphabet) + len(c.seps)
 
 	// Encode writes at most two guards, and padding can put characters before the first.
@@ -353,7 +366,7 @@ func (c *Codec) payload(hash string) ([]rune, error) {
 	}
 
 	// The lottery character and at least one digit: a number's hash is never empty.
-	if count > 2 || len(runes) < 2 || c.code(runes[0]) >= len(c.alphabet) {
+	if count > 2 || len(runes) < 2 || c.code(runes[0]) < 0 || c.code(runes[0]) >= len(c.alphabet) {
 		return nil, ErrInvalidHash
 	}
 	for _, r := range runes[1:] {
@@ -413,7 +426,7 @@ func (c *Codec) DecodeHex(hash string) (string, error) {
 	for i, n := range numbers {
 		// PHP: dechex($number) without its first digit, the 1 that EncodeHex added. Every chunk
 		// but the last has 12 hexadecimal digits.
-		chunk := fmt.Sprintf("%x", n)
+		chunk := strconv.FormatUint(n, 16)
 		if chunk[0] != '1' || len(chunk) < 2 || len(chunk) > 13 || (i+1 < len(numbers) && len(chunk) != 13) {
 			return "", fmt.Errorf("%w: not a hash of EncodeHex", ErrInvalidHash)
 		}

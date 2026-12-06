@@ -1,0 +1,6 @@
+go test fuzz v1
+string("0")
+string("0000000000000000000008ABCXYZa700000000000b291xycz 0")
+uint16(30)
+uint16(8)
+string("0")

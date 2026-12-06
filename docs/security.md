@@ -31,12 +31,13 @@ A route parameter is untrusted input. `Decode`, `DecodeID`, `DecodeUint64`, `Dec
 written for it:
 
 - **No input panics.** Two fuzz targets, `FuzzDecode` and `FuzzRoundTrip`, run random salts, alphabets,
-  lengths and hashes through the decoders.
+  lengths, byte limits and hashes through the decoders. The corpus they grew is in the repository and runs
+  with the tests.
 - **The work is bounded.** A hash longer than `Config.MaxBytes` (4096 bytes by default, at most 16384) is
   rejected before anything else. The alphabet has at most 256 characters and `MinLength` is at most 1024.
-  On an AMD Ryzen 5 3600, the worst 16 KiB hash with a 256-character alphabet, the largest the settings
-  allow, is decoded and rejected in 26 to 30 ms. A short hash decodes in about 2 µs. A test fails when this
-  work grows far beyond these figures.
+  On an AMD Ryzen 5 3600, a short hash decodes in about 2 µs and the longest hash the default allows in
+  under 2 ms. With `MaxBytes` at 16384, the most a hash can make a decoder do, a valid 16 KiB hash or one
+  with a changed digit, takes about 25 ms. A test fails when this work grows far beyond these figures.
 - **Errors are typed and don't echo the input.** Every decode error matches `hashids.ErrInvalidHash`, so a
   handler can answer every bad hash the same way, and logging the error doesn't log what the client sent.
 - **A hash is checked strictly.** Only a hash the codec itself makes decodes: a changed character, whitespace

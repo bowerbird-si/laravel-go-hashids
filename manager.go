@@ -3,6 +3,7 @@ package hashids
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"slices"
@@ -44,6 +45,12 @@ func (c ManagerConfig) LogValue() slog.Value {
 	return slog.StringValue(c.String())
 }
 
+// Format writes the same description as String for every verb, so no format string can print a
+// salt.
+func (c ManagerConfig) Format(f fmt.State, verb rune) {
+	describe(f, verb, c.String(), c.GoString())
+}
+
 // name is the default connection's name, with an empty one read as "main".
 func (c ManagerConfig) name() string {
 	if c.Default == "" {
@@ -61,13 +68,17 @@ type Manager struct {
 }
 
 // NewManager builds every connection in cfg, so a bad connection fails here, at startup, rather
-// than on first use. The default connection has to be one of them.
+// than on first use. It returns a nil Manager and every problem it found: the default connection
+// has to be one of the connections. PHP: `new HashidsManager($config, $factory)`, which builds
+// a connection when it's first used.
 func NewManager(cfg ManagerConfig) (*Manager, error) {
-	m := &Manager{cfg: ManagerConfig{Default: cfg.name(), Connections: map[string]Config{}}}
 	if len(cfg.Connections) == 0 {
 		cfg.Connections = map[string]Config{"main": {}}
 	}
-	m.codecs = make(map[string]*Codec, len(cfg.Connections))
+	m := &Manager{
+		cfg:    ManagerConfig{Default: cfg.name(), Connections: map[string]Config{}},
+		codecs: make(map[string]*Codec, len(cfg.Connections)),
+	}
 	var problems []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.Connections)) {
 		if name == "" {
@@ -85,17 +96,21 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 	if _, ok := m.codecs[m.cfg.Default]; !ok {
 		problems = append(problems, fmt.Errorf("%w: the default connection %q is not configured", ErrUnknownConnection, m.cfg.Default))
 	}
-	return m, errors.Join(problems...)
+	if len(problems) > 0 {
+		return nil, errors.Join(problems...)
+	}
+	return m, nil
 }
 
 // Connection returns the named connection, or the default one when name is empty. PHP:
-// connection($name). An unknown name returns ErrUnknownConnection.
+// connection($name). An unknown name returns ErrUnknownConnection, and so does the default
+// connection of a zero Manager.
 func (m *Manager) Connection(name string) (*Codec, error) {
 	if m == nil {
 		return nil, ErrInvalidOption
 	}
 	if name == "" {
-		return m.Default(), nil
+		name = m.cfg.Default
 	}
 	codec, ok := m.codecs[name]
 	if !ok {
@@ -104,7 +119,8 @@ func (m *Manager) Connection(name string) (*Codec, error) {
 	return codec, nil
 }
 
-// Default returns the default connection: PHP's connection() without a name.
+// Default returns the default connection: PHP's connection() without a name. It is nil for a nil
+// or zero Manager; use Connection when a missing connection must be an error.
 func (m *Manager) Default() *Codec {
 	if m == nil {
 		return nil
@@ -153,21 +169,24 @@ func (m *Manager) Config() ManagerConfig {
 }
 
 // String describes the manager. Salts are left out.
-func (m *Manager) String() string {
-	if m == nil {
-		return "hashids.Manager(nil)"
-	}
+func (m Manager) String() string {
 	return "hashids.Manager" + m.cfg.String()
 }
 
 // GoString is used by fmt's %#v verb. Salts are left out.
-func (m *Manager) GoString() string {
+func (m Manager) GoString() string {
 	return m.String()
 }
 
 // LogValue logs the manager. Salts are left out.
-func (m *Manager) LogValue() slog.Value {
+func (m Manager) LogValue() slog.Value {
 	return slog.StringValue(m.String())
+}
+
+// Format writes the same description as String for every verb, so no format string can print a
+// salt.
+func (m Manager) Format(f fmt.State, verb rune) {
+	describe(f, verb, m.String(), m.GoString())
 }
 
 // Encode encodes numbers with the default connection. PHP: the manager's encode, which __call
@@ -234,10 +253,19 @@ func (m *Manager) DecodeHex(hash string) (string, error) {
 	return c.DecodeHex(hash)
 }
 
-// connection is the default connection, or the error a nil Manager reports.
+// connection is the default connection, or the error for a nil Manager or a missing connection.
 func (m *Manager) connection() (*Codec, error) {
 	if m == nil {
 		return nil, ErrInvalidOption
 	}
-	return m.Default(), nil
+	return m.Connection("")
+}
+
+// describe writes text for verb: the Go syntax for %#v, and the description otherwise. A nil
+// pointer is printed by fmt itself, without calling into the value.
+func describe(f fmt.State, verb rune, text, goSyntax string) {
+	if verb == 'v' && f.Flag('#') {
+		text = goSyntax
+	}
+	_, _ = io.WriteString(f, text)
 }

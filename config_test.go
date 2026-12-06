@@ -2,6 +2,7 @@ package hashids
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/big"
 	"strings"
@@ -95,8 +96,8 @@ func TestNewNormalizesConfig(t *testing.T) {
 
 func TestNilAndZeroCodec(t *testing.T) {
 	var nilCodec *Codec
-	zeroCodec := &Codec{}
-	for _, c := range []*Codec{nilCodec, zeroCodec} {
+	for name, c := range map[string]*Codec{"nil": nilCodec, "zero": {}} {
+		// Every operation refuses; a nil or zero Codec never falls back to an unsalted default.
 		checks := map[string]func() error{
 			"Encode":       func() error { _, err := c.Encode(1); return err },
 			"EncodeUint64": func() error { _, err := c.EncodeUint64(1); return err },
@@ -107,16 +108,21 @@ func TestNilAndZeroCodec(t *testing.T) {
 			"DecodeBig":    func() error { _, err := c.DecodeBig("jR"); return err },
 			"DecodeID":     func() error { _, err := c.DecodeID("jR"); return err },
 			"DecodeHex":    func() error { _, err := c.DecodeHex("jR"); return err },
-			"Config":       func() error { _ = c.Config(); return nil },
-			"String":       func() error { _ = c.String(); return nil },
-			"GoString":     func() error { _ = c.GoString(); return nil },
-			"LogValue":     func() error { _ = c.LogValue(); return nil },
 		}
-		for name, check := range checks {
-			if err := check(); !errors.Is(err, ErrInvalidOption) && err != nil {
-				t.Errorf("%s on a nil or zero Codec: %v", name, err)
+		for op, check := range checks {
+			if err := check(); !errors.Is(err, ErrInvalidOption) {
+				t.Errorf("%s Codec: %s = %v; want ErrInvalidOption", name, op, err)
 			}
 		}
+		if got := c.Config(); got != (Config{}) {
+			t.Errorf("%s Codec: Config() = %v; want a zero Config", name, got)
+		}
+	}
+	if got := fmt.Sprint(nilCodec); got != "<nil>" {
+		t.Errorf("a nil Codec prints as %q", got)
+	}
+	if got := fmt.Sprintf("%v %+v %#v %d %s", new(Codec), *new(Codec), new(Codec), new(Codec), new(Codec)); !strings.HasPrefix(got, "hashids.Codec") {
+		t.Errorf("a zero Codec prints as %q", got)
 	}
 }
 
@@ -198,18 +204,45 @@ func TestDecodeID(t *testing.T) {
 }
 
 func TestFormattingKeepsTheSaltOut(t *testing.T) {
-	config := Config{Salt: "a secret salt", MinLength: 8}
+	const salt = "a secret salt"
+	config := Config{Salt: salt, MinLength: 8}
 	c, err := New(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{
-		config.String(), config.GoString(), config.LogValue().String(),
-		c.String(), c.GoString(), c.LogValue().String(),
-		slog.Any("config", config).Value.Resolve().String(), slog.Any("config", c).Value.Resolve().String(),
-	} {
-		if strings.Contains(text, "a secret") {
-			t.Errorf("%q names the salt", text)
+	managerConfig := DefaultManagerConfig()
+	managerConfig.Connections["main"] = Config{Salt: salt}
+	m, err := NewManager(managerConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Values and pointers alike: the formatting methods have value receivers, so a copy of a
+	// Codec or Manager can't print the salt either, whatever the verb.
+	values := map[string]any{
+		"Config": config, "*Config": &config, "Codec": *c, "*Codec": c,
+		"ManagerConfig": managerConfig, "*ManagerConfig": &managerConfig, "Manager": *m, "*Manager": m,
+	}
+	for name, value := range values {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d", "%q", "%x", "%12v", "%.3v"} {
+			if text := fmt.Sprintf(verb, value); strings.Contains(text, salt) {
+				t.Errorf("%s with %q names the salt: %q", name, verb, text)
+			}
+		}
+	}
+	logged := []string{
+		config.LogValue().String(), c.LogValue().String(), m.LogValue().String(), managerConfig.LogValue().String(),
+		slog.Any("config", config).Value.Resolve().String(), slog.Any("codec", c).Value.Resolve().String(),
+		slog.Any("manager", m).Value.Resolve().String(), slog.Any("codec copy", *c).Value.Resolve().String(),
+		slog.Any("manager copy", *m).Value.Resolve().String(),
+	}
+	for _, text := range logged {
+		if text == "" || strings.Contains(text, salt) {
+			t.Errorf("logged %q", text)
+		}
+	}
+	for _, pointer := range []any{(*Codec)(nil), (*Manager)(nil)} {
+		if got := fmt.Sprintf("%v %+v %#v %d %s", pointer, pointer, pointer, pointer, pointer); !strings.HasPrefix(got, "<nil>") || strings.Contains(got, salt) {
+			t.Errorf("a nil pointer prints as %q", got)
 		}
 	}
 }

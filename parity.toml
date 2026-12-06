@@ -13,12 +13,12 @@ url = "https://github.com/vinkla/laravel-hashids"
 # The fixtures come from their owner, the Rust port of the same package. `scripts/kit parity sync`
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
 count = 328
-source = "github.com/bowerbird-si/laravel-rust-hashids@0889b9a06ba8170218d77a8e47b965181dceb6f5:conformance/fixtures"
+source = "github.com/bowerbird-si/laravel-rust-hashids@f1b44ba1c3dbabeb977c4afeb8e8e0dcb7bd574b:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]
 level = "full"
-verified = 2026-12-05
+verified = 2026-12-06
 
 # The ability rows come from the owner: `scripts/kit parity sync` adds them as planned rows. Set each
 # row's status and tests for this port; the ids stay the owner's.
@@ -220,11 +220,10 @@ tests = ["conformance_test.go::TestConformance"]
 
 [[ability]]
 id = "hashids.decode.hex.big-typeerror"
-upstream = "`dechex()` rejects a string (decision 3)"
-status = "diverged"
+upstream = "`dechex()` rejects a value above `PHP_INT_MAX`: `TypeError`"
+status = "covered"
 core = false
-reason = "DecodeHex returns ErrInvalidHash for numbers that didn't come from EncodeHex. PHP throws TypeError when one is above PHP_INT_MAX."
-tests = ["conformance_test.go::TestConformance"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeHexIsStrict"]
 
 [[ability]]
 id = "hashids.shuffle"

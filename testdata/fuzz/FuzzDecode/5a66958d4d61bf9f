@@ -1,0 +1,6 @@
+go test fuzz v1
+string("0")
+string("01\x01")
+uint16(23)
+uint16(16469)
+string("0")

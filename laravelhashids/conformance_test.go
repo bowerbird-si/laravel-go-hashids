@@ -80,7 +80,13 @@ func TestBridgeConformance(t *testing.T) {
 					b.results[i] = out.value
 					switch out.kind {
 					case equal:
+						if out.uncompared {
+							t.Logf("step %d (%s) answers itself: nothing of Go was called", i, c.Steps[i].Call)
+						} else {
+							b.compared++
+						}
 					case different:
+						b.compared++
 						if !b.allowed(out.reason) {
 							t.Fatalf("%s/%s, step %d (%s): Go differs from PHP: %s", group, c.ID, i, c.Steps[i].Call, out.detail)
 						}
@@ -102,7 +108,8 @@ func TestBridgeConformance(t *testing.T) {
 				switch {
 				case b.lenient > 0:
 					count.lenient++
-				case b.unsupported > 0:
+				case b.compared == 0, b.unsupported > 0:
+					// A case where Go wasn't called once, or not for every step, isn't strict.
 					count.partial++
 				default:
 					count.strict++
@@ -224,10 +231,11 @@ const (
 )
 
 type outcome struct {
-	kind   outcomeKind
-	reason string
-	detail string
-	value  any // a handle name or a string, for later steps to refer to
+	kind       outcomeKind
+	uncompared bool // equal without a Go call: the step says nothing about parity
+	reason     string
+	detail     string
+	value      any // a handle name or a string, for later steps to refer to
 }
 
 // appSettings is a case's app_config as the Go package takes it.
@@ -331,6 +339,7 @@ type bridge struct {
 	invalid       map[string]bool // connections PHP can't use either; the runner refuses them
 	handles       map[string]any  // by PHP's handle name: a *hashids.Manager or a *hashids.Codec
 	results       []any
+	compared      int
 	lenient       int
 	unsupported   int
 	broken        string          // a call without a Go equivalent that later steps build on

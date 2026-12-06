@@ -2,6 +2,7 @@ package hashids
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -103,7 +104,7 @@ func TestManagerConfig(t *testing.T) {
 		"connection with a bad config": {Connections: map[string]Config{"main": {}, "orders": {Alphabet: "abc"}}},
 	} {
 		m, err := NewManager(cfg)
-		if err == nil || m == nil {
+		if err == nil || m != nil {
 			t.Errorf("%s: NewManager() = %v, %v", name, m, err)
 		}
 	}
@@ -118,30 +119,39 @@ func TestManagerConfig(t *testing.T) {
 }
 
 func TestNilManager(t *testing.T) {
-	var m *Manager
-	if codec, err := m.Connection(""); codec != nil || !errors.Is(err, ErrInvalidOption) {
-		t.Errorf("Connection on a nil Manager = %v, %v", codec, err)
+	var nilManager *Manager
+	for name, m := range map[string]*Manager{"nil": nilManager, "zero": {}} {
+		want := ErrInvalidOption
+		if m != nil {
+			want = ErrUnknownConnection // a zero Manager has no connections
+		}
+		for _, connection := range []string{"", "main"} {
+			if codec, err := m.Connection(connection); codec != nil || !errors.Is(err, want) {
+				t.Errorf("Connection(%q) on a %s Manager = %v, %v; want %v", connection, name, codec, err, want)
+			}
+		}
+		// The forwarded calls refuse too: a nil or zero Manager never falls back to an unsalted default.
+		checks := map[string]func() error{
+			"Encode":       func() error { _, err := m.Encode(1); return err },
+			"EncodeUint64": func() error { _, err := m.EncodeUint64(1); return err },
+			"Decode":       func() error { _, err := m.Decode("jR"); return err },
+			"DecodeUint64": func() error { _, err := m.DecodeUint64("jR"); return err },
+			"DecodeID":     func() error { _, err := m.DecodeID("jR"); return err },
+			"EncodeHex":    func() error { _, err := m.EncodeHex("ff"); return err },
+			"DecodeHex":    func() error { _, err := m.DecodeHex("jR"); return err },
+		}
+		for op, check := range checks {
+			if err := check(); !errors.Is(err, want) {
+				t.Errorf("%s on a %s Manager: %v; want %v", op, name, err, want)
+			}
+		}
 	}
-	config := m.Config()
-	if m.Default() != nil || m.DefaultName() != "" || m.Names() != nil || config.Default != "" || config.Connections != nil {
+	config := nilManager.Config()
+	if nilManager.Default() != nil || nilManager.DefaultName() != "" || nilManager.Names() != nil || config.Default != "" || config.Connections != nil {
 		t.Error("a nil Manager is not empty")
 	}
-	if other, err := m.WithDefault("main"); other != nil || !errors.Is(err, ErrInvalidOption) {
+	if other, err := nilManager.WithDefault("main"); other != nil || !errors.Is(err, ErrInvalidOption) {
 		t.Errorf("WithDefault on a nil Manager = %v, %v", other, err)
-	}
-	checks := map[string]func() error{
-		"Encode":       func() error { _, err := m.Encode(1); return err },
-		"EncodeUint64": func() error { _, err := m.EncodeUint64(1); return err },
-		"Decode":       func() error { _, err := m.Decode("jR"); return err },
-		"DecodeUint64": func() error { _, err := m.DecodeUint64("jR"); return err },
-		"DecodeID":     func() error { _, err := m.DecodeID("jR"); return err },
-		"EncodeHex":    func() error { _, err := m.EncodeHex("ff"); return err },
-		"DecodeHex":    func() error { _, err := m.DecodeHex("jR"); return err },
-	}
-	for name, check := range checks {
-		if err := check(); !errors.Is(err, ErrInvalidOption) {
-			t.Errorf("%s on a nil Manager: %v", name, err)
-		}
 	}
 }
 
@@ -155,9 +165,9 @@ func TestManagerFormattingKeepsSaltsOut(t *testing.T) {
 	for _, text := range []string{
 		cfg.String(), cfg.GoString(), cfg.LogValue().String(),
 		m.String(), m.GoString(), m.LogValue().String(),
-		(&ManagerConfig{}).String(), (*Manager)(nil).String(), (*Manager)(nil).GoString(),
+		(&ManagerConfig{}).String(), fmt.Sprint((*Manager)(nil), *m, &cfg),
 	} {
-		if !strings.Contains(text, "ManagerConfig{") && !strings.Contains(text, "Manager(") {
+		if !strings.Contains(text, "ManagerConfig{") && !strings.Contains(text, "Manager(") && !strings.Contains(text, "<nil>") {
 			t.Errorf("%q is not a description", text)
 		}
 		if strings.Contains(text, "a secret") {

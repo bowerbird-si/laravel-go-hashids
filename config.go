@@ -39,6 +39,12 @@ func (c Config) LogValue() slog.Value {
 	return slog.StringValue(c.String())
 }
 
+// Format writes the same description as String for every verb, so no format string can print a
+// salt.
+func (c Config) Format(f fmt.State, verb rune) {
+	describe(f, verb, c.String(), c.GoString())
+}
+
 // Codec encodes non-negative integers as short, reversible strings: PHP's Hashids\Hashids.
 //
 // Hashids is obfuscation, not encryption. A few hashes are enough to recover the shuffled
@@ -74,8 +80,8 @@ func New(cfg Config) (*Codec, error) {
 		return nil, fmt.Errorf("%w: Salt is not valid UTF-8", ErrInvalidOption)
 	}
 	if strings.ContainsRune(cfg.Salt, '\n') {
-		// PHP guesses the encoding of invalid text, and its character splitter cannot split at a
-		// line feed.
+		// PHP detects the encoding of text that isn't UTF-8 from a configured list and replaces
+		// bytes it can't read, and its character splitter can't split at a line feed.
 		return nil, fmt.Errorf("%w: Salt contains a line feed", ErrInvalidOption)
 	}
 	if cfg.Alphabet == "" {
@@ -108,6 +114,8 @@ func New(cfg Config) (*Codec, error) {
 	if len(alphabet) > MaxAlphabetLength {
 		return nil, fmt.Errorf("%w: Alphabet has %d unique characters, more than %d", ErrInvalidOption, len(alphabet), MaxAlphabetLength)
 	}
+	// Config() reports the alphabet without repeats, as PHP's array_unique leaves it.
+	cfg.Alphabet = string(alphabet)
 
 	salt := []rune(cfg.Salt)
 
@@ -201,22 +209,8 @@ func New(cfg Config) (*Codec, error) {
 			ErrInvalidOption, cfg.MaxBytes, cfg.MinLength)
 	}
 
-	cfg.Alphabet = string(uniqueRunes(cfg.Alphabet))
 	c.cfg = cfg
 	return c, nil
-}
-
-// uniqueRunes returns s without repeated characters, keeping the first of each.
-func uniqueRunes(s string) []rune {
-	seen := make(map[rune]bool, utf8.RuneCountInString(s))
-	out := make([]rune, 0, utf8.RuneCountInString(s))
-	for _, r := range s {
-		if !seen[r] {
-			seen[r] = true
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 // Config returns the settings this Codec uses: the alphabet without repeats and with "" replaced
@@ -228,22 +222,26 @@ func (c *Codec) Config() Config {
 	return c.cfg
 }
 
-// String describes the codec without its salt.
-func (c *Codec) String() string {
-	if c == nil {
-		return "hashids.Codec(nil)"
-	}
+// String describes the codec without its salt. The receiver is a value, so fmt prints a Codec
+// value and a *Codec alike without the salt; a nil pointer prints as <nil>.
+func (c Codec) String() string {
 	return "hashids.Codec" + c.cfg.String()
 }
 
 // GoString is used by fmt's %#v verb. The salt is left out.
-func (c *Codec) GoString() string {
+func (c Codec) GoString() string {
 	return c.String()
 }
 
 // LogValue logs the codec without its salt.
-func (c *Codec) LogValue() slog.Value {
+func (c Codec) LogValue() slog.Value {
 	return slog.StringValue(c.String())
+}
+
+// Format writes the same description as String for every verb, so no format string can print a
+// salt.
+func (c Codec) Format(f fmt.State, verb rune) {
+	describe(f, verb, c.String(), c.GoString())
 }
 
 // ready reports whether New built c.

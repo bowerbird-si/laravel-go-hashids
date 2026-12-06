@@ -90,7 +90,7 @@ Follows [vinkla/hashids](https://github.com/vinkla/laravel-hashids) 14.0.0 (comm
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 82 | 47 | 35 | 0 | 328 | 2026-12-05 |
+| full | 82 | 48 | 34 | 0 | 328 | 2026-12-06 |
 
 Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -207,7 +207,7 @@ The guide has the details:
 The `hashids` package imports only the standard library; `laravelhashids` adds Laravel for Go.
 
 <!-- kit:counts -->
-46 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+50 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 ## Contributing

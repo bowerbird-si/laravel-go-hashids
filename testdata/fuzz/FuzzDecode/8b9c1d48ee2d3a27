@@ -1,0 +1,6 @@
+go test fuzz v1
+string("0")
+string("ABaC8XYZxbz!\"ysf#$%&'(7291)uct*i+0,")
+uint16(0)
+uint16(8)
+string("0AA")

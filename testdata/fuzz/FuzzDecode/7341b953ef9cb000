@@ -1,0 +1,6 @@
+go test fuzz v1
+string("")
+string("")
+uint16(17)
+uint16(22)
+string("10000000000000CCCCC")

@@ -1,0 +1,6 @@
+go test fuzz v1
+string("\xed\xcb0")
+string("")
+uint16(1)
+uint16(9)
+string("0")

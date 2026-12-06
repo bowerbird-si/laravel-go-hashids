@@ -1,0 +1,6 @@
+go test fuzz v1
+string("1")
+string("")
+uint16(0)
+uint16(0)
+string("ggggggggggggggggggggggggggggZgggggggggggggggggggggggggggggggggggggggggggggggYgggggggxg1ggA0gZz0z90gA0gggggg8Yg2g00gggggggggzg8Z121b2901278A1020000100000000000")
