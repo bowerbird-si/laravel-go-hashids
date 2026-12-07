@@ -2,8 +2,8 @@
 # `kit upgrade` updates [kit]; the rest is yours. Reference: the kit's README.
 
 [kit]
-version = "0.3.3"
-commit = "b894efc76b102536bf11fa2fa3f8d7ce755c08b7"
+version = "0.3.6"
+commit = "046431d9881ecb6df5c1f49927120ac78da2af93"
 
 [package]
 name = "laravel-go-hashids"
