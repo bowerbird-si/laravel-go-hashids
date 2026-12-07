@@ -77,11 +77,12 @@ id, err := c.DecodeID("jR")        // 1
 Use `DecodeID` for a hash of exactly one number, such as a route parameter: a hash of no number or of
 several numbers is an error.
 
-A hash decodes only when it is exactly a hash this codec makes. Whitespace around it (`"  jR  "`) is an
-error, and so is a hash made with another salt or alphabet. That doesn't make every changed hash invalid: a
-changed character can be the valid hash of another number, and settings that only add padding, such as a
-larger `MinLength`, accept every hash that was already long enough. Every hash a codec rejects is an error
-that matches `hashids.ErrInvalidHash`:
+A hash decodes only when this codec would produce exactly that string for the numbers it holds. Whitespace
+around it (`"  jR  "`) is an error. That is all the check says: it doesn't vouch for the number. A changed
+character can be the valid hash of another number (`4w` is 40 and `xw` is 23 with the salt `My Project`),
+and a hash made with other settings can decode to yet another number (`qx2` is 52 without a salt and 535
+with the salt `My Project`). Decode with the connection that made the hash, and authorise the record you
+get as for any id. Every hash a codec rejects is an error that matches `hashids.ErrInvalidHash`:
 
 ```go
 id, err := c.DecodeID(r.PathValue("order"))
@@ -142,14 +143,14 @@ hash, _ = c.EncodeHex("507f1f77bcf86cd799439011")   // "y42LW46J9luq3Xq9XMly"
 
 | Error | When |
 | --- | --- |
-| `ErrInvalidOption` | `New` or `NewManager` can't use a setting; a method is called on a nil or zero `Codec` or `Manager` |
+| `ErrInvalidOption` | `New` or `NewManager` can't use a setting; a method is called on a nil or zero `Codec`, or on a nil `Manager` |
 | `ErrNoNumbers` | `Encode` with no numbers |
 | `ErrInvalidNumber` | A negative number, or a nil `*big.Int` |
 | `ErrInvalidHex` | `EncodeHex` of an empty or non-hexadecimal string |
 | `ErrTooLong` | A hash longer than `Config.MaxBytes` |
 | `ErrInvalidHash` | Every hash a decoder rejects |
 | `ErrOutOfRange` | A valid hash holds a number too large for the requested type |
-| `ErrUnknownConnection` | A connection name that isn't configured ([Connections](connections.md)) |
+| `ErrUnknownConnection` | A connection name that isn't configured, or a method called on a zero `Manager` ([Connections](connections.md)) |
 
 Match them with `errors.Is`. A nil or zero `Codec` answers `ErrInvalidOption`, and a `Manager` without its
 default connection `ErrUnknownConnection`, from its decode methods too. Those errors don't match
@@ -161,6 +162,10 @@ default connection `ErrUnknownConnection`, from its decode methods too. Those er
 `encoding/json` refuses to write a `Config`, alone or in a map, because the JSON would carry the salt; it
 still reads one. `Config.Salt` is an exported field, so code that reads the field, or serialises the struct
 another way, writes it out.
+
+One more place prints it: a struct of your own that keeps a `Config` in an unexported field, and is printed
+with `fmt` or the text handler of `log/slog`. They call no method on such a field. Give that struct a
+`String` and a `LogValue` of its own, or log the `Config` on its own.
 
 ## Next
 

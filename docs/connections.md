@@ -69,7 +69,7 @@ manager made from it with `WithDefault`.
 without repeated characters, `DefaultAlphabet` for an empty one, and the effective `MaxBytes`.
 
 Changing a connection's salt, alphabet or minimum length changes its hashes, as a rule. Changing the
-default connection changes what `m.Encode` and `m.Decode` give. A hash that changes no longer decodes with
-that connection; a hash that stays the same still does, as when only the minimum length grows. Nothing is
-revoked that way: the ids behind the hashes are the same, and anyone who could decode the old hashes still
-can. See [Security](security.md#rotating-the-salt).
+default connection changes what `m.Encode` and `m.Decode` give. An old hash then decodes to another
+number or not at all, and nothing is revoked: the ids behind the hashes are the same, and anyone who
+could decode the old hashes still can. Decode with the connection that made the hash. See
+[Security](security.md#rotating-the-salt).

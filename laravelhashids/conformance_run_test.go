@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -30,6 +31,7 @@ const (
 	reasonTrim          = "hashids.decode.trim"
 	reasonHexMarker     = "hashids.decode.hex.no-marker"
 	reasonEmptyAlphabet = "go:empty-alphabet"
+	reasonFactory       = "laravel-hashids.provider.factory"
 	reasonNone          = ""
 )
 
@@ -41,6 +43,14 @@ type theFactory struct{}
 
 // errInvalid marks a connection whose config PHP can't use either, because of a value's type.
 var errInvalid = errors.New("a null salt or a string length, which Go's Config can't hold")
+
+// simulatedConfig are abilities whose fixture cases arrive as Go code configuration. PHP merges
+// its config files at boot; the runner can only load the same settings as code, so a config_get
+// in those cases compares the runner's own translation.
+var simulatedConfig = map[string]bool{
+	"laravel-hashids.config.merge":  true,
+	"laravel-hashids.provider.boot": true,
+}
 
 func unsupported(call string) outcome {
 	return outcome{kind: unmatched, detail: "Go has no " + call + " call"}
@@ -84,12 +94,21 @@ func (b *bridge) step(i int) outcome {
 	}
 	switch s.Call {
 	case "config_get":
+		if simulatedConfig[b.c.Ability] || b.invalid[b.manager.DefaultName()] {
+			// PHP merges its config from files at boot; the runner loaded the case's config as Go
+			// code configuration, or started the application with a placeholder for a default Go
+			// refuses. The two arrays hold the runner's own translation, so nothing is compared.
+			return outcome{uncompared: true}
+		}
 		return b.configGet(s)
 	case "manager_default_get":
 		var want string
 		decodeJSON(b.t, s.PHP.OK, &want)
 		if want != b.manager.DefaultName() {
 			return b.difference(reasonNone, fmt.Sprintf("the default is %q in Go, %q in PHP", b.manager.DefaultName(), want))
+		}
+		if b.invalid[want] {
+			return outcome{uncompared: true} // a placeholder Go would not have started with
 		}
 		return outcome{}
 	case "manager_default_set":
@@ -150,7 +169,13 @@ func (b *bridge) refused(s fixtureStep, err error) outcome {
 // connectionRefused is refused for a named connection: three reasons are documented.
 func (b *bridge) connectionRefused(s fixtureStep, name string, err error) outcome {
 	if s.PHP.Throws != nil {
-		return outcome{uncompared: errors.Is(err, errInvalid)}
+		if errors.Is(err, errInvalid) {
+			return outcome{uncompared: true}
+		}
+		if !errors.Is(err, hashids.ErrUnknownConnection) {
+			return b.difference(reasonNone, "PHP throws InvalidArgumentException; Go refuses with "+err.Error())
+		}
+		return outcome{}
 	}
 	switch {
 	case !errors.Is(err, errInvalid) && name == "alternative":
@@ -443,14 +468,21 @@ func (b *bridge) call(s fixtureStep) outcome {
 		if len(args) > 0 && args[0] != nil {
 			name = args[0].(string)
 		}
+		if facade {
+			// The facade function is the one compared: PHP's InvalidArgumentException is its
+			// ErrUnknownConnection.
+			named, err := laravelhashids.Connection(b.ctx, name)
+			if err != nil {
+				return b.connectionRefused(s, name, err)
+			}
+			if c, err := b.connection(name); err != nil || !sameConnection(named, c) {
+				return b.difference(reasonNone, "Connection doesn't answer the manager's connection")
+			}
+			return b.handleResult(s, named, nil)
+		}
 		c, err := b.connection(name)
 		if err != nil {
 			return b.connectionRefused(s, name, err)
-		}
-		if facade {
-			if named, err := laravelhashids.Connection(b.ctx, name); err != nil || !sameConnection(named, c) {
-				return b.difference(reasonNone, "Connection doesn't answer the manager's connection")
-			}
 		}
 		return b.handleResult(s, c, nil)
 	case "encode":
@@ -462,27 +494,27 @@ func (b *bridge) call(s fixtureStep) outcome {
 			return b.refused(s, err)
 		}
 		return b.compareString(s, func() (string, error) {
-			m := b.manager
-			if facade {
-				m = laravelhashids.From(b.ctx)
-			}
 			// PHP has one encode for any size. The Go method compared is the narrowest that holds
 			// every number: the Manager's, or the facade function, or the manager the facade
 			// hands out with From beyond uint64.
 			switch width(values) {
 			case widthInt64:
+				ints, _ := toInt64s(values)
 				if facade {
-					ints, _ := toInt64s(values)
 					return laravelhashids.Encode(b.ctx, ints...)
 				}
-				ints, _ := toInt64s(values)
-				return m.Encode(ints...)
+				return b.manager.Encode(ints...)
 			case widthUint64:
+				uints := toUint64s(values)
 				if facade {
-					return laravelhashids.EncodeUint64(b.ctx, toUint64s(values)...)
+					return laravelhashids.EncodeUint64(b.ctx, uints...)
 				}
-				return m.EncodeUint64(toUint64s(values)...)
+				return b.manager.EncodeUint64(uints...)
 			default:
+				m := b.manager
+				if facade {
+					m = laravelhashids.From(b.ctx)
+				}
 				return m.EncodeBig(values...)
 			}
 		})
@@ -496,10 +528,6 @@ func (b *bridge) call(s fixtureStep) outcome {
 		}
 		// The width follows PHP's answer: the method that can hold it is the one compared.
 		want := b.phpAnswer(s)
-		m := b.manager
-		if facade {
-			m = laravelhashids.From(b.ctx)
-		}
 		return b.compareNumbers(s, hash, func() ([]*big.Int, error) {
 			switch width(want) {
 			case widthInt64:
@@ -507,12 +535,20 @@ func (b *bridge) call(s fixtureStep) outcome {
 					ints, err := laravelhashids.Decode(b.ctx, hash)
 					return toBig(ints), err
 				}
-				ints, err := m.Decode(hash)
+				ints, err := b.manager.Decode(hash)
 				return toBig(ints), err
 			case widthUint64:
-				uints, err := m.DecodeUint64(hash)
+				if facade {
+					uints, err := laravelhashids.DecodeUint64(b.ctx, hash)
+					return bigFromUint64(uints), err
+				}
+				uints, err := b.manager.DecodeUint64(hash)
 				return bigFromUint64(uints), err
 			default:
+				m := b.manager
+				if facade {
+					m = laravelhashids.From(b.ctx)
+				}
 				return m.DecodeBig(hash)
 			}
 		})
@@ -557,10 +593,10 @@ const (
 func width(values []*big.Int) int {
 	w := widthInt64
 	for _, n := range values {
-		if !n.IsInt64() {
-			w = max(w, widthUint64)
+		if n.Sign() >= 0 && !n.IsInt64() {
+			w = widthUint64
 		}
-		if !n.IsUint64() {
+		if n.Sign() < 0 && !n.IsInt64() || n.Sign() >= 0 && !n.IsUint64() {
 			return widthBig
 		}
 	}
@@ -673,13 +709,14 @@ func (b *bridge) compareHex(s fixtureStep, hash string, call func() (string, err
 func (b *bridge) providerResolve(s fixtureStep) outcome {
 	switch s.Args[0].(string) {
 	case "hashids", `Vinkla\Hashids\HashidsManager`:
-		if facade := laravelhashids.From(b.ctx); facade != b.manager {
+		if facade := laravelhashids.From(b.ctx); !reflect.DeepEqual(facade, b.manager) {
 			return b.difference(reasonNone, "From doesn't answer the application's manager")
 		}
 		return b.handleResult(s, b.manager, nil)
 	case "hashids.factory", `Vinkla\Hashids\HashidsFactory`:
-		// The factory is hashids.New in Go, a function: every resolution is the same.
-		return b.handleResult(s, theFactory{}, nil)
+		// Go has no factory object: hashids.New is the factory. A token stands in so that the
+		// steps after this one have a handle; the step itself compares nothing.
+		return outcome{uncompared: true, reason: reasonFactory, value: b.register(s, theFactory{})}
 	case "hashids.connection", `Hashids\Hashids`:
 		c, err := b.connection("")
 		if err != nil {
@@ -800,6 +837,10 @@ func (b *bridge) identity(s fixtureStep) outcome {
 				same = sameConnection(x, y)
 			}
 		}
+		if _, ok := a.(theFactory); ok {
+			// The factory is a token in Go: whether two resolutions are one instance isn't Go's to answer.
+			return outcome{uncompared: true, reason: reasonFactory}
+		}
 		if same != want {
 			return b.difference(reasonNone, "Go's instances are the same where PHP's aren't, or the other way round")
 		}
@@ -824,6 +865,11 @@ func (b *bridge) identity(s fixtureStep) outcome {
 	case `Vinkla\Hashids\HashidsManager`:
 		if found == b.manager {
 			return outcome{}
+		}
+	case `Vinkla\Hashids\HashidsFactory`:
+		if _, ok := found.(theFactory); ok {
+			// A token stands in for the factory, so the class isn't compared.
+			return outcome{uncompared: true, reason: reasonFactory}
 		}
 	}
 	return unsupported("handle_class of " + phpClass(b.t, s))

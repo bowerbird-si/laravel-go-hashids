@@ -33,7 +33,7 @@ const separatorCharacters = "cfhistuCFHISTU"
 
 var (
 	// ErrInvalidOption reports a Config that New or NewManager cannot use. Methods on a nil or zero
-	// Codec or Manager return it too.
+	// Codec return it too, and so do methods on a nil Manager.
 	ErrInvalidOption = errors.New("hashids: invalid option")
 	// ErrNoNumbers is returned by Encode, EncodeUint64 and EncodeBig called with no numbers.
 	// PHP returns "".
@@ -53,7 +53,8 @@ var (
 	// ErrTooLong is returned by Encode when its hash would be longer than Config.MaxBytes, and matched
 	// together with ErrInvalidHash when a hash given to a Decode method is. PHP has no limit.
 	ErrTooLong = errors.New("hashids: hash too long")
-	// ErrUnknownConnection is returned for a connection name that isn't configured. PHP throws
+	// ErrUnknownConnection is returned for a connection name that isn't configured, and by every
+	// method of a zero Manager, whose default connection is missing. PHP throws
 	// InvalidArgumentException "Connection [x] not configured.".
 	ErrUnknownConnection = errors.New("hashids: unknown connection")
 

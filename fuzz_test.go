@@ -26,43 +26,56 @@ func fuzzCodec(t testing.TB, salt, alphabet string, minLength, maxBytes uint16) 
 	return c
 }
 
-// checkDecoded holds the invariants of every decoder on a hash that DecodeBig accepts.
+// checkDecoded holds the invariants of every decoder on a hash that DecodeBig accepts: the
+// narrower decoders give the same numbers when every number fits their type, and only
+// ErrOutOfRange, with ErrInvalidHash, when one doesn't.
 func checkDecoded(t testing.TB, c *Codec, hash string, numbers []*big.Int) {
 	t.Helper()
 	if again, err := c.EncodeBig(numbers...); err != nil || again != hash {
 		t.Fatalf("EncodeBig(DecodeBig(%q)) = %q, %v", hash, again, err)
 	}
+	fitsUint, fitsInt := true, true
+	for _, n := range numbers {
+		fitsUint = fitsUint && n.IsUint64()
+		fitsInt = fitsInt && n.IsInt64()
+	}
 	uints, err := c.DecodeUint64(hash)
-	if err == nil {
-		if len(uints) != len(numbers) {
-			t.Fatalf("DecodeUint64(%q) = %d numbers, DecodeBig %d", hash, len(uints), len(numbers))
+	if !fitsUint {
+		if !errors.Is(err, ErrOutOfRange) || uints != nil {
+			t.Fatalf("DecodeUint64(%q) = %v, %v; a number is above uint64, so want ErrOutOfRange", hash, uints, err)
 		}
+	} else if err != nil || len(uints) != len(numbers) {
+		t.Fatalf("DecodeUint64(%q) = %v, %v; want %v", hash, uints, err, numbers)
+	} else {
 		for i, n := range numbers {
 			if new(big.Int).SetUint64(uints[i]).Cmp(n) != 0 {
 				t.Fatalf("DecodeUint64(%q)[%d] = %d, want %s", hash, i, uints[i], n)
 			}
 		}
-	} else if !errors.Is(err, ErrInvalidHash) || !errors.Is(err, ErrOutOfRange) {
-		t.Fatalf("DecodeUint64(%q): %v", hash, err)
 	}
 	ints, err := c.Decode(hash)
-	if err == nil {
-		if len(ints) != len(numbers) {
-			t.Fatalf("Decode(%q) has %d numbers, DecodeBig %d", hash, len(ints), len(numbers))
+	if !fitsInt {
+		if !errors.Is(err, ErrOutOfRange) || ints != nil {
+			t.Fatalf("Decode(%q) = %v, %v; a number is above int64, so want ErrOutOfRange", hash, ints, err)
 		}
+	} else if err != nil || len(ints) != len(numbers) {
+		t.Fatalf("Decode(%q) = %v, %v; want %v", hash, ints, err, numbers)
+	} else {
 		for i, n := range numbers {
 			if big.NewInt(ints[i]).Cmp(n) != 0 {
 				t.Fatalf("Decode(%q)[%d] = %d, want %s", hash, i, ints[i], n)
 			}
 		}
-	} else if !errors.Is(err, ErrInvalidHash) || !errors.Is(err, ErrOutOfRange) {
-		t.Fatalf("Decode(%q): %v", hash, err)
 	}
 	id, err := c.DecodeID(hash)
 	switch {
-	case len(numbers) == 1 && numbers[0].IsInt64():
+	case len(numbers) == 1 && fitsInt:
 		if err != nil || big.NewInt(id).Cmp(numbers[0]) != 0 {
 			t.Fatalf("DecodeID(%q) = %d, %v; want %s", hash, id, err, numbers[0])
+		}
+	case len(numbers) == 1 && !fitsInt:
+		if !errors.Is(err, ErrOutOfRange) {
+			t.Fatalf("DecodeID(%q) = %d, %v; the number is above int64, so want ErrOutOfRange", hash, id, err)
 		}
 	case err == nil || !errors.Is(err, ErrInvalidHash):
 		t.Fatalf("DecodeID(%q) = %d, %v; want an error matching ErrInvalidHash", hash, id, err)

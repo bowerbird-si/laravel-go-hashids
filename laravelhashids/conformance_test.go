@@ -28,9 +28,11 @@ const fixturesDir = "../testdata/conformance"
 // coveredElsewhere are abilities whose fixture case is about PHP's own plumbing, so the unit
 // test named here proves them instead.
 var coveredElsewhere = map[string]string{
-	"laravel-hashids.manager.construct":         "manager_test.go: NewManager builds the connections",
-	"laravel-hashids.manager.create-connection": "manager_test.go: NewManager builds each connection from its config",
-	"laravel-hashids.provider.register":         "laravelhashids_test.go: Register installs the manager",
+	"laravel-hashids.manager.construct": "manager_test.go: NewManager builds the connections",
+	"laravel-hashids.provider.register": "laravelhashids_test.go: Register installs the manager",
+	// The one case is about the factory object, which Go doesn't have; the factory.make cases
+	// and New's own tests run hashids.New, which is what getClient() does.
+	"laravel-hashids.factory.get-client": "config_test.go: New builds the codec from the config",
 }
 
 // listedButCovered are abilities differences.json lists for the Go port although Go covers them.
@@ -42,7 +44,8 @@ var listedButCovered = map[string]bool{
 // pendingEntries are abilities that differ in Go but that differences.json doesn't list for the
 // Go port yet. The fixtures' owner writes that file; remove each ability here once it has.
 var pendingEntries = map[string]bool{
-	"laravel-hashids.provider.boot": true,
+	"laravel-hashids.provider.boot":             true,
+	"laravel-hashids.manager.create-connection": true,
 }
 
 type fixtureCase struct {
@@ -85,11 +88,15 @@ func TestBridgeConformance(t *testing.T) {
 					b.results[i] = out.value
 					switch out.kind {
 					case equal:
-						if out.uncompared {
+						// A step Go wasn't called for makes its case partial. Unless the step belongs
+						// to another ability, such as the factory a case about making a connection
+						// resolves first: that ability's own cases say how it differs.
+						switch {
+						case !out.uncompared:
+							b.compared++
+						case out.reason == "" || out.reason == c.Ability:
 							t.Logf("step %d (%s) answers itself: nothing of Go was called", i, c.Steps[i].Call)
 							b.uncompared++
-						} else {
-							b.compared++
 						}
 					case different:
 						b.compared++

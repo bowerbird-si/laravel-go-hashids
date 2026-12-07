@@ -232,3 +232,27 @@ func TestFromOutsideAnApplicationPanics(t *testing.T) {
 	}()
 	laravelhashids.From(context.Background())
 }
+
+// From returns a copy of the application's manager. Assigning through it changes the copy only,
+// so the package functions keep using the application's connections.
+func TestFromHandsOutACopy(t *testing.T) {
+	_, ctx := start(t, map[string]string{"HASHIDS_SALT": "My Project"})
+	salted, err := laravelhashids.Encode(ctx, 1)
+	if err != nil || salted != "EV" {
+		t.Fatalf("Encode(1) = %q, %v; want EV", salted, err)
+	}
+	unsalted, err := hashids.NewManager(hashids.DefaultManagerConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	*laravelhashids.From(ctx) = *unsalted
+	if got, err := laravelhashids.Encode(ctx, 1); err != nil || got != salted {
+		t.Errorf("after overwriting the manager From gave, Encode(1) = %q, %v; want %q", got, err, salted)
+	}
+	if got, err := laravelhashids.DecodeID(ctx, "EV"); err != nil || got != 1 {
+		t.Errorf("after overwriting it, DecodeID(%q) = %d, %v", "EV", got, err)
+	}
+	if m := laravelhashids.From(ctx); m.DefaultName() != "main" || m.Config().Connections["main"].Salt != "My Project" {
+		t.Errorf("From gives a manager configured as %v", m.Config())
+	}
+}

@@ -91,7 +91,7 @@ Follows [vinkla/hashids](https://github.com/vinkla/laravel-hashids) 14.0.0 (comm
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 82 | 46 | 36 | 0 | 328 | 2026-12-06 |
+| full | 82 | 45 | 37 | 0 | 328 | 2026-12-06 |
 
 Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -161,8 +161,9 @@ to its Go equivalent.
   repository). There is no `createConnection()` hook and no factory object: `hashids.New` is the factory.
 - `WithDefault` returns another manager and leaves the application's manager alone. PHP's
   `setDefaultConnection()` changes it in place.
-- `Connection(name)` and `Default()` return a copy of the connection. PHP returns the instance itself;
-  in Go, assigning through a handle changes that handle only.
+- `Connection(name)` and `Default()` return a copy of the connection, and `From(ctx)` a copy of the
+  application's manager. PHP returns the instances themselves; in Go, assigning through a handle changes
+  that handle only.
 - There is no `extend()`: configure a connection in code before the application starts.
 - An empty connection name selects the default connection, and `"0"` is a connection name (PHP's `?:`
   reads `"0"` as the default too). Names are literal: PHP reads a name with a dot as a path into nested
@@ -189,8 +190,8 @@ go get github.com/bowerbird-si/laravel-go-hashids@main
 
 `hashids.New` checks a `Config` and returns an error for a setting it can't use; `NewManager` and the
 Laravel package check every connection when they start. Changing the salt, the alphabet or the default
-connection changes a connection's hashes, as a rule, and a hash that changes no longer decodes. That
-revokes nothing: see [Security](docs/security.md#rotating-the-salt).
+connection changes a connection's hashes, as a rule, and an old hash then decodes to another number or
+not at all. That revokes nothing: see [Security](docs/security.md#rotating-the-salt).
 
 The guide has the details:
 
@@ -203,16 +204,16 @@ The guide has the details:
 ## Compatibility
 
 <!-- kit:compatibility -->
-| Module | Framework | Go |
-| --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-hashids` | `go.laravel.com` v0.2.0 | 1.27 |
+| Module | Framework | Lowest supported | Latest tested | Go |
+| --- | --- | --- | --- | --- |
+| `github.com/bowerbird-si/laravel-go-hashids` | `go.laravel.com` v0.2.0 | v0.2.0 | v0.2.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 The `hashids` package imports only the standard library; `laravelhashids` adds Laravel for Go. Both are
 tested on 64-bit platforms; `hashids` also builds and passes its tests on 32-bit platforms.
 
 <!-- kit:counts -->
-56 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+58 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

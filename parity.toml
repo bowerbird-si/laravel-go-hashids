@@ -339,7 +339,7 @@ id = "laravel-hashids.factory.get-client"
 upstream = "`getClient()` calls `new Hashids(…)`"
 status = "covered"
 core = false
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance"]
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "config_test.go::TestNewNormalizesConfig", "manager_test.go::TestManagerConfig"]
 
 [[ability]]
 id = "laravel-hashids.manager.connection"
@@ -428,9 +428,10 @@ tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_t
 [[ability]]
 id = "laravel-hashids.manager.create-connection"
 upstream = "`createConnection(array $config)`"
-status = "covered"
+status = "diverged"
 core = false
-tests = ["manager_test.go::TestManagerConfig", "manager_test.go::TestManager"]
+reason = "There is no createConnection() hook to override: NewManager builds each connection with hashids.New from its own config, and an application can't substitute its own."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManagerConfig", "manager_test.go::TestManager"]
 
 [[ability]]
 id = "laravel-hashids.manager.config-name"

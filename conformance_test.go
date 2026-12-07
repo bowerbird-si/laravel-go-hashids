@@ -97,11 +97,12 @@ func TestConformance(t *testing.T) {
 					r.results[i] = out.value
 					switch out.kind {
 					case equal:
-						if out.uncompared {
+						switch {
+						case !out.uncompared:
+							r.compared++
+						case out.reason == "" || out.reason == c.Ability:
 							t.Logf("step %d (%s) answers itself: nothing of Go was called", i, c.Steps[i].Call)
 							r.uncompared++
-						} else {
-							r.compared++
 						}
 					case different:
 						r.compared++
@@ -424,6 +425,7 @@ func (r *run) inspect(s fixtureStep) outcome {
 		Alphabet      string `json:"alphabet"`
 		Seps          string `json:"seps"`
 		Guards        string `json:"guards"`
+		Interface     *bool  `json:"interface"`
 	}
 	decodeJSON(r.t, s.PHP.OK, &want)
 	got := c.Config()
@@ -441,6 +443,12 @@ func (r *run) inspect(s fixtureStep) outcome {
 		field, php, ours = "salt", want.Salt, got.Salt
 	}
 	if field == "" {
+		if want.Interface != nil {
+			// Whether the instance implements HashidsInterface isn't compared: Go has no such
+			// type, and example_test.go runs the four methods on a *Codec. The other fields
+			// were compared above, so only a case about the interface counts as not compared.
+			return outcome{uncompared: true, reason: "hashids.interface"}
+		}
 		return outcome{}
 	}
 	return outcome{kind: different, reason: reasonConfig, detail: fmt.Sprintf("%s is %q in Go, %q in PHP", field, ours, php)}

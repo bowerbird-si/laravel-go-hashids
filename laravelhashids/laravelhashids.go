@@ -85,8 +85,13 @@ func parseLength(value string) (int, error) {
 
 // From returns the application's connections: PHP's container binding `hashids`. Like
 // laravel.ServicesOf, it panics when ctx has no application scope or the package isn't installed.
+//
+// The Manager is a copy of the application's, made for each call: assigning through the pointer
+// changes that copy only, so the connections never change while the application runs.
 func From(ctx context.Context) *hashids.Manager {
-	return laravel.ServicesOf[*services](ctx).manager
+	stored := laravel.ServicesOf[*services](ctx).manager
+	manager := *stored
+	return &manager
 }
 
 // Connection returns a named connection, or the default one when name is empty. PHP:

@@ -79,8 +79,9 @@ func TestDecodeWorkIsBounded(t *testing.T) {
 				case !in.one && !errors.Is(err, ErrInvalidHash):
 					t.Errorf("%d bytes, %s, %s: DecodeID = %v; want ErrInvalidHash", limit, alphabet.name, in.name, err)
 				}
-				// Far above the CPU time measured, a fortieth of it: the test fails on a new step
-				// in the algorithm, not on a slow or busy runner.
+				// The limits are 1 s of CPU time for DecodeBig and 2 s for DecodeID, far above the
+				// 30 ms measured: the test fails on a new step in the algorithm's growth, not on a
+				// slow or busy runner.
 				if elapsed > time.Second || idElapsed > 2*time.Second {
 					t.Errorf("%d bytes, %s, %s: DecodeBig used %s of CPU time and DecodeID %s", limit, alphabet.name, in.name, elapsed, idElapsed)
 				}

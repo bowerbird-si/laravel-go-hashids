@@ -350,3 +350,41 @@ func mustHash(t *testing.T, c *Codec, numbers ...int64) string {
 	}
 	return hash
 }
+
+// The boundary of the redaction, as fmt and log/slog behave. A Config prints without its salt
+// wherever its String method is reached: as the value itself, in a slice, or in an exported
+// field. In an unexported field of another struct, by value or through a pointer, fmt and the
+// text handler print the salt, because they call no method there. A type that keeps a Config in
+// an unexported field needs a String and a LogValue of its own, as the docs say.
+func TestAStructThatHoldsAConfig(t *testing.T) {
+	const salt = "a secret salt"
+	cfg := Config{Salt: salt}
+	type exported struct{ Connection Config }
+	type unexported struct{ connection Config }
+	values := map[string]struct {
+		value any
+		leaks bool
+	}{
+		"an exported field, by value":   {exported{cfg}, false},
+		"an exported field, by pointer": {&exported{cfg}, false},
+		"an unexported field, by value": {unexported{cfg}, true},
+		"an unexported field, pointer":  {&unexported{cfg}, true},
+		"a slice of Config":             {[]Config{cfg}, false},
+	}
+	handlers := map[string]func(*bytes.Buffer) slog.Handler{
+		"TextHandler": func(b *bytes.Buffer) slog.Handler { return slog.NewTextHandler(b, nil) },
+		"JSONHandler": func(b *bytes.Buffer) slog.Handler { return slog.NewJSONHandler(b, nil) },
+	}
+	for name, v := range values {
+		if leaked := strings.Contains(fmt.Sprint(v.value), salt); leaked != v.leaks {
+			t.Errorf("fmt of %s prints the salt: %v; want %v", name, leaked, v.leaks)
+		}
+		for handler, newHandler := range handlers {
+			var buf bytes.Buffer
+			slog.New(newHandler(&buf)).Info("value", "settings", v.value)
+			if leaked, want := strings.Contains(buf.String(), salt), v.leaks && handler == "TextHandler"; leaked != want {
+				t.Errorf("%s of %s prints the salt: %v; want %v", handler, name, leaked, want)
+			}
+		}
+	}
+}

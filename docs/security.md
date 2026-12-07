@@ -35,21 +35,23 @@ written for it:
   with the tests.
 - **The work is bounded.** A hash longer than `Config.MaxBytes` (4096 bytes by default, at most 16384) is
   rejected before anything else. The alphabet has at most 256 characters and `MinLength` is at most 1024.
-  On an AMD Ryzen 5 3600, a short hash decodes in about 2 µs. Two shapes made a decoder do the most when
-  it was measured: one long number, and as many numbers as fit, each with its own alphabet shuffle. With
-  the default limit they take up to 4 ms; with `MaxBytes` at 16384, up to 25 ms, whether the hash is valid
-  or has a changed digit. A test fails when this work grows far beyond these figures.
+  When `TestDecodeWorkIsBounded` was last measured, on an AMD Ryzen 5 3600, a short hash decoded in about
+  2 µs, and two shapes took the most CPU time: one long number, and as many numbers as fit, each with its
+  own alphabet shuffle. About 2 ms and 4 ms with the default limit; about 30 ms and 25 ms with `MaxBytes`
+  at 16384. The test fails above 1 s of CPU time for `DecodeBig` and 2 s for `DecodeID`, so it catches a
+  new step in the algorithm's growth, not a slower machine.
 - **Errors are typed and don't echo the input.** A codec built by `New` answers every hash it rejects
   with an error that matches `hashids.ErrInvalidHash`, so a handler can answer every bad hash the same way,
   and logging the error doesn't log what the client sent. A nil or zero `Codec` answers `ErrInvalidOption`
   and a `Manager` without its default connection `ErrUnknownConnection`; those don't match
   `ErrInvalidHash`, so a handler can tell a bad hash from a configuration mistake.
-- **A hash is checked.** A hash decodes only when it is one this codec produces. Whitespace around it, a
-  hash of a connection with another salt or alphabet, and most damaged hashes are rejected. That is not
-  tamper detection: a changed character can be the valid hash of another number (`4w` is 40 and `xw` is
-  23 with the salt `My Project`), and connections that share a salt and an alphabet accept each other's
-  hashes when they are long enough. A number too large for the requested type is `ErrOutOfRange`, and only
-  for a hash that is otherwise valid.
+- **A hash is checked.** A hash decodes only when this codec would produce exactly that string for the
+  numbers in it. Whitespace around it and most damaged hashes are rejected. That is neither tamper
+  detection nor isolation between connections: a changed character can be the valid hash of another
+  number (`4w` is 40 and `xw` is 23 with the salt `My Project`), and a hash of a connection with other
+  settings can decode to another number (`qx2` is 52 without a salt and 535 with the salt `My Project`).
+  Decode with the connection that made the hash, and authorise the record as for any id. A number too
+  large for the requested type is `ErrOutOfRange`, and only for a hash that is otherwise valid.
 - **Memory doesn't grow with requests.** There is no cache that decoded hashes fill.
 
 What decoding doesn't do:
@@ -63,20 +65,24 @@ What decoding doesn't do:
 Keep the salt out of your repository, like other configuration, but don't rely on it staying secret.
 `Config`, `Codec`, `Manager` and `ManagerConfig` print and log without the salt, and `encoding/json`
 refuses to write a `Config`. `Config.Salt` is an exported field: code that reads the field, or serialises
-the struct another way, writes the salt out.
+the struct another way, writes the salt out. So does a struct of your own that keeps a `Config` in an
+unexported field, when `fmt` or the text handler of `log/slog` prints it: give such a struct a `String`
+and a `LogValue`, or log the `Config` on its own.
 
 ## Rotating the salt
 
 Changing the salt or the alphabet changes a connection's hashes, as a rule, and changing the default
-connection changes what the manager encodes with. A hash that changes no longer decodes with that
-connection. A hash that stays the same still decodes, as when only `MinLength` grows. Nothing is revoked
-either way: the id behind an old hash is still that id, and anyone who could decode the old hashes still
-can, because decoding needs no secret.
+connection changes what the manager encodes with. An old hash is not rejected after that: it decodes to
+another number, or not at all. Changing only `MinLength` keeps every hash that was already long enough,
+and a codec with a smaller `MinLength` rejects the longer ones. Nothing is revoked by any of it: the id
+behind an old hash is still that id, and anyone who could decode the old hashes still can, because
+decoding needs no secret.
 
 If you need a new salt, add a connection with it, encode new links with the new connection, and keep
-decoding old hashes with the old one until they no longer matter. Rotating the salt doesn't make old links
-safer or stop them from working; do it only for a reason of your own. To take a link away, store a flag or
-an expiry with the record and check it when you authorise the request.
+decoding old hashes with the old one until they no longer matter. Don't rely on the new salt to reject
+an old URL: it may answer with another id. To take a link away, store a flag or an expiry with the record
+and check it when you authorise the request. Rotating the salt doesn't make old links safer; do it only
+for a reason of your own.
 
 ## Reporting a vulnerability
 

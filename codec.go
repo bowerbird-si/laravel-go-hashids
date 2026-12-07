@@ -122,6 +122,11 @@ func encodeBig(c *Codec, numbers []*big.Int) (string, error) {
 	// so that a long list can't wrap the sum.
 	budget := c.maxBytes
 	for _, n := range numbers {
+		// The word count comes first: BitLen returns an int, which a number with more bits than a
+		// 32-bit int can count would overflow on a 32-bit platform. A word is eight digits at least.
+		if len(n.Bits()) > budget/8+1 {
+			return "", ErrTooLong
+		}
 		cost := 2
 		if bits := n.BitLen(); bits > 1 {
 			cost += (bits - 1) / 8
@@ -204,13 +209,16 @@ func (c *Codec) pad(hash []rune, alphabet []rune, sum uint64) string {
 
 // Decode decodes a hash into its numbers: PHP's decode($hash).
 //
-// A hash decodes only as it is: whitespace around it makes it invalid, and so does any change
-// that makes it a string this Codec would not produce. That doesn't vouch for the number: a
-// changed character can be the valid hash of another number, and a Codec with another MinLength
-// but the same salt and alphabet accepts every hash that is long enough for both. Every error a
-// built Codec returns for a hash matches ErrInvalidHash; on a nil or zero Codec the method
-// answers ErrInvalidOption. A number above math.MaxInt64 matches ErrOutOfRange too; use
-// DecodeUint64 or DecodeBig for those.
+// A hash decodes only when this Codec would produce exactly that string for the numbers in it:
+// whitespace around it makes it invalid, and so does most damage. That says nothing about the
+// number. A changed character can be the valid hash of another number (`4w` is 40 and `xw` is
+// 23 with the salt "My Project"), a Codec with another MinLength accepts only the hashes that
+// are long enough for both, and a hash of a connection with other settings can decode to another
+// number (`qx2` is 52 without a salt and 535 with the salt "My Project"). Decode with the
+// connection that made the hash, and authorise the record as for any id. Every error a built
+// Codec returns for a hash matches ErrInvalidHash; on a nil or zero Codec the method answers
+// ErrInvalidOption. A number above math.MaxInt64 matches ErrOutOfRange too; use DecodeUint64
+// or DecodeBig for those.
 func (c *Codec) Decode(hash string) ([]int64, error) {
 	values, err := c.DecodeUint64(hash)
 	if err != nil {
@@ -398,7 +406,10 @@ func (c *Codec) EncodeHex(hex string) (string, error) {
 	if !c.ready() {
 		return "", ErrInvalidOption
 	}
-	chunks := (len(hex) + 11) / 12
+	chunks, rest := len(hex)/12, len(hex)%12
+	if rest > 0 {
+		chunks++
+	}
 	if chunks == 0 {
 		return "", ErrInvalidHex
 	}

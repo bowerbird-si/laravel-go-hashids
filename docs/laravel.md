@@ -74,7 +74,7 @@ numbers, err := laravelhashids.Decode(ctx, hash)    // [1 2 3]
 | `DecodeID(ctx, hash)` | Decode a hash of one number |
 | `EncodeHex(ctx, hex)`, `DecodeHex(ctx, hash)` | Hexadecimal strings |
 | `Connection(ctx, name)` | A named connection's `*hashids.Codec`; an empty name is the default |
-| `From(ctx)` | The application's `*hashids.Manager`, for everything else |
+| `From(ctx)` | A copy of the application's `*hashids.Manager`, for everything else |
 
 A `*web.Request` is a context. Like `laravel.ServicesOf`, these functions panic when the context has no
 application or the package isn't installed.
