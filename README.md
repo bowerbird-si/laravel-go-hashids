@@ -124,8 +124,9 @@ to its Go equivalent.
   with such a character in the alphabet it can't decode its own hashes.
 - `MinLength` is 0 to 1024. PHP has no upper bound, and a negative value pads nothing.
 - An alphabet has 16 to 256 unique characters. PHP has no upper bound.
-- An alphabet with any whitespace or control character is rejected. A space gives the same error as in PHP;
-  PHP accepts the others, and then can't decode a hash that ends with one.
+- An alphabet with any whitespace or control character is rejected. A space gives the same error as in PHP.
+  PHP accepts the others, and a hash that ends with one of the six characters its `trim()` removes, such
+  as a line feed, then fails to decode.
 - A salt or an alphabet must be valid UTF-8. PHP guesses the encoding of other bytes and replaces them.
 - A salt with a line feed is rejected. PHP's character splitter can't split at a line feed, so some of its
   hashes depend on that defect and some salts crash.
@@ -190,8 +191,8 @@ go get github.com/bowerbird-si/laravel-go-hashids@main
 
 `hashids.New` checks a `Config` and returns an error for a setting it can't use; `NewManager` and the
 Laravel package check every connection when they start. Changing the salt, the alphabet or the default
-connection changes a connection's hashes, as a rule, and an old hash then decodes to another number or
-not at all. That revokes nothing: see [Security](docs/security.md#rotating-the-salt).
+connection changes a connection's hashes, as a rule, and an old hash then decodes to the same number, to
+another one, or not at all. That revokes nothing: see [Security](docs/security.md#rotating-the-salt).
 
 The guide has the details:
 
@@ -213,7 +214,7 @@ The `hashids` package imports only the standard library; `laravelhashids` adds L
 tested on 64-bit platforms; `hashids` also builds and passes its tests on 32-bit platforms.
 
 <!-- kit:counts -->
-58 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+59 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

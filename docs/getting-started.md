@@ -164,8 +164,9 @@ still reads one. `Config.Salt` is an exported field, so code that reads the fiel
 another way, writes it out.
 
 One more place prints it: a struct of your own that keeps a `Config` in an unexported field, and is printed
-with `fmt` or the text handler of `log/slog`. They call no method on such a field. Give that struct a
-`String` and a `LogValue` of its own, or log the `Config` on its own.
+with `fmt` or the text handler of `log/slog`. They call no method on such a field. Log the `Config` on its
+own, or give such a struct a `Format` method, which `fmt` calls for every verb, and a `LogValue`. A
+`String` method alone isn't enough: `%#v` still prints the fields.
 
 ## Next
 

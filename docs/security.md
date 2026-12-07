@@ -49,9 +49,11 @@ written for it:
   numbers in it. Whitespace around it and most damaged hashes are rejected. That is neither tamper
   detection nor isolation between connections: a changed character can be the valid hash of another
   number (`4w` is 40 and `xw` is 23 with the salt `My Project`), and a hash of a connection with other
-  settings can decode to another number (`qx2` is 52 without a salt and 535 with the salt `My Project`).
-  Decode with the connection that made the hash, and authorise the record as for any id. A number too
-  large for the requested type is `ErrOutOfRange`, and only for a hash that is otherwise valid.
+  settings can decode to another number (`qx2` is 52 without a salt and 535 with the salt `My Project`)
+  or to the same one. A codec with another `MinLength` accepts a hash only when it is also its own
+  spelling of the number. Decode with the connection that made the hash, and authorise the record as for
+  any id. A number too large for the requested type is `ErrOutOfRange`, and only for a hash that is
+  otherwise valid.
 - **Memory doesn't grow with requests.** There is no cache that decoded hashes fill.
 
 What decoding doesn't do:
@@ -66,23 +68,24 @@ Keep the salt out of your repository, like other configuration, but don't rely o
 `Config`, `Codec`, `Manager` and `ManagerConfig` print and log without the salt, and `encoding/json`
 refuses to write a `Config`. `Config.Salt` is an exported field: code that reads the field, or serialises
 the struct another way, writes the salt out. So does a struct of your own that keeps a `Config` in an
-unexported field, when `fmt` or the text handler of `log/slog` prints it: give such a struct a `String`
-and a `LogValue`, or log the `Config` on its own.
+unexported field, when `fmt` or the text handler of `log/slog` prints it. Log the `Config` on its own, or
+give such a struct a `Format` method, which `fmt` calls for every verb, and a `LogValue`; a `String`
+method alone leaves `%#v` printing the fields.
 
 ## Rotating the salt
 
 Changing the salt or the alphabet changes a connection's hashes, as a rule, and changing the default
-connection changes what the manager encodes with. An old hash is not rejected after that: it decodes to
-another number, or not at all. Changing only `MinLength` keeps every hash that was already long enough,
-and a codec with a smaller `MinLength` rejects the longer ones. Nothing is revoked by any of it: the id
-behind an old hash is still that id, and anyone who could decode the old hashes still can, because
-decoding needs no secret.
+connection changes what the manager encodes with. An old hash can then decode to the same id, to another
+id, or not at all. Raising `MinLength` keeps every hash that is already long enough; lowering it rejects
+the hashes that were padded, because the codec's own spelling of the number is shorter. Nothing is
+revoked by any of it: the id behind an old hash is still that id, and anyone who could decode the old
+hashes still can, because decoding needs no secret.
 
 If you need a new salt, add a connection with it, encode new links with the new connection, and keep
 decoding old hashes with the old one until they no longer matter. Don't rely on the new salt to reject
-an old URL: it may answer with another id. To take a link away, store a flag or an expiry with the record
-and check it when you authorise the request. Rotating the salt doesn't make old links safer; do it only
-for a reason of your own.
+an old URL: it may answer with the same id or another one. To take a link away, store a flag or an
+expiry with the record and check it when you authorise the request. Rotating the salt doesn't make old
+links safer; do it only for a reason of your own.
 
 ## Reporting a vulnerability
 

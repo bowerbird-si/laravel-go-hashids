@@ -20,7 +20,7 @@ request that carries a hash.
 | A panic from crafted input | Every decoder validates before indexing; a group with no digit is refused before the alphabet is shuffled; methods on a nil or zero `Codec` return `ErrInvalidOption`, and on a nil or zero `Manager` `ErrInvalidOption` or `ErrUnknownConnection` | `FuzzDecode`, `FuzzRoundTrip` in `fuzz_test.go`, on every setting, with a corpus committed in `testdata/fuzz`; `TestNilAndZeroCodec`, `TestNilManager` |
 | Unbounded CPU from a long hash | `len(hash) > Config.MaxBytes` is rejected before any other work; `MaxBytes` defaults to 4096 and is capped at 16384; the alphabet is capped at 256 unique characters and `MinLength` at 1024 | `budget_unix_test.go::TestDecodeWorkIsBounded`, `BenchmarkDecodeLongNumber`, `BenchmarkDecodeManyNumbers` |
 | Unbounded memory over many requests | No shuffle cache (PHP's grows with every distinct lottery character it sees); the codec is immutable, a `Manager` hands out copies of its codecs, and `laravelhashids.From` a copy of the manager | `parity.toml` row `hashids.shuffle.cache`; `TestManagerHandsOutCopies`, `laravelhashids_test.go::TestFromHandsOutACopy` |
-| Input reflected into logs or responses | Decode errors never contain the hash; `Config`, `Codec`, `Manager` and `ManagerConfig` print and log via `slog.LogValuer` without the salt; `encoding/json` refuses to write a `Config`, so a map of configs can't put salts into a JSON log either. Outside the guard: a `Config` in an unexported field of another struct prints with `fmt` and the text handler; the docs say to give that struct its own `String` and `LogValue` | `TestDecodeErrorsOmitTheHash`, `TestFormattingKeepsTheSaltOut`, `TestManagerFormattingKeepsSaltsOut`, `TestConfigIsNotMarshalled`, `TestLoggingThroughTheHandlers`, `TestAStructThatHoldsAConfig` |
+| Input reflected into logs or responses | Decode errors never contain the hash; `Config`, `Codec`, `Manager` and `ManagerConfig` print and log via `slog.LogValuer` without the salt; `encoding/json` refuses to write a `Config`, so a map of configs can't put salts into a JSON log either. Outside the guard: a `Config` in an unexported field of another struct prints with `fmt` and the text handler; the docs say to log the `Config` on its own, or to give that struct a `Format` method and a `LogValue`, since a `String` method alone leaves `%#v` printing the fields | `TestDecodeErrorsOmitTheHash`, `TestFormattingKeepsTheSaltOut`, `TestManagerFormattingKeepsSaltsOut`, `TestConfigIsNotMarshalled`, `TestLoggingThroughTheHandlers`, `TestAStructThatHoldsAConfig`, `TestARedactingStruct` |
 | Integer overflow on 32-bit platforms | Every index is checked against the alphabet before it is used; `encodeBig` checks the word count before `BitLen` and each number's cost against the byte budget as it goes; `EncodeHex` counts its chunks without an addition that could wrap | `GOARCH=386 go test` for the `hashids` package; `TestByteLimitRegression`, `TestEncodersAndDecodersAgree`. `laravelhashids` doesn't build on 386: `go.laravel.com@v0.2.0/pagination` has a constant that overflows a 32-bit `int` |
 | Aliasing: two strings decoding to the same id | Decoding re-encodes the numbers and compares; no trimming; `DecodeHex` checks the marker digit | `TestDecodeRejectsInvalidHashes`, the conformance fixtures |
 | Numbers that overflow the caller's type | `ErrOutOfRange` (with `ErrInvalidHash`), only for an otherwise valid hash; `DecodeUint64` and `DecodeBig` for larger numbers | `TestEncodeUint64Vectors`, `TestSeparatorAboveMaxInt64`, `FuzzRoundTrip` |
@@ -49,12 +49,16 @@ number grows with the square of its length. The test fails above 1 s of CPU time
   `xw` is 23. The docs say so wherever they describe the check.
 - **Not isolation between connections.** Acceptance is canonical re-encoding under the receiving
   settings, nothing more. Two connections with the same salt and alphabet accept each other's hashes
-  whenever they are long enough: PHP 5.0.2 and this package both encode 7 as `Xy` with `MinLength` 0
-  and 2, and each decodes the other's hash. A hash of a connection with other settings can decode to
-  another number: `qx2` is 52 without a salt and 535 with the salt `My Project`, in PHP and here.
-- **Not revocation.** Changing settings doesn't reject old hashes: each decodes to another number or
-  not at all. Nothing takes an old link away; to do that, the application stores a flag or an expiry
-  with the record.
+  whenever their spelling of the number is the same: PHP 5.0.2 and this package both encode 7 as `Xy`
+  with `MinLength` 0 and 2, and each decodes the other's hash. A hash of a connection with other
+  settings can decode to another number, or to the same one: `qx2` is 52 without a salt and 535 with
+  the salt `My Project`, and 52 is `PoB` under two salts that differ in their last character, in PHP
+  and here.
+- **Not revocation.** Changing settings doesn't reject old hashes: each decodes to the same number,
+  another one, or not at all. A codec accepts a hash only when it is its own spelling: raising
+  `MinLength` keeps every hash that is already long enough, and lowering it rejects the padded ones.
+  Nothing takes an old link away; to do that, the application stores a flag or an expiry with the
+  record.
 - **Not constant-time.** Parsing and arithmetic depend on the input. Nothing secret is compared, so
   there is no timing oracle worth defending.
 - **Not a rate limiter.** The bound is per request; request volume is the application's concern.
@@ -65,12 +69,12 @@ number grows with the square of its length. The test fails above 1 s of CPU time
 - Don't put secrets or personal data in the numbers.
 - Use a random token or a signed URL where a link must not be guessed.
 - Rotate the salt only by re-encoding stored ids, or by adding a connection and decoding old hashes with
-  the old one, and never rely on new settings to reject an old URL: an old hash may decode to another
-  number. Revoking a link is the application's job.
+  the old one, and never rely on new settings to reject an old URL: an old hash may decode to the same
+  number or another one. Revoking a link is the application's job.
 - Decode with the connection that made a hash, and authorise the record found.
 - `Config.Salt` is an exported field: `encoding/json` refuses to write it, and the docs tell code that
   reads the field, serialises the struct another way, or keeps a `Config` in an unexported field to
-  take care.
+  log the `Config` on its own or redact with a `Format` method and a `LogValue`.
 
 ## Review triggers
 

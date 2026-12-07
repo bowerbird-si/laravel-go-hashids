@@ -112,7 +112,9 @@ func EncodeUint64(ctx context.Context, numbers ...uint64) (string, error) {
 
 // Decode decodes a hash with the default connection. PHP: Hashids::decode($hash).
 //
-// A hash the connection didn't make gives an error that matches hashids.ErrInvalidHash.
+// A hash decodes only when the connection would encode its numbers to exactly that string; any
+// other gives an error that matches hashids.ErrInvalidHash. That says nothing about the number: a
+// hash of another connection can decode, to another number. See hashids.Codec.Decode.
 func Decode(ctx context.Context, hash string) ([]int64, error) {
 	return From(ctx).Decode(hash)
 }
@@ -123,7 +125,7 @@ func DecodeUint64(ctx context.Context, hash string) ([]uint64, error) {
 }
 
 // DecodeID decodes a hash of one number with the default connection, such as a route parameter.
-// A hash the connection didn't make, or one of another number of numbers, gives an error that
+// A hash that isn't what the connection would encode for exactly one number gives an error that
 // matches hashids.ErrInvalidHash.
 func DecodeID(ctx context.Context, hash string) (int64, error) {
 	return From(ctx).DecodeID(hash)
@@ -138,7 +140,8 @@ func EncodeHex(ctx context.Context, hex string) (string, error) {
 // DecodeHex decodes a hash from EncodeHex with the default connection. PHP:
 // Hashids::decodeHex($hash).
 //
-// A hash EncodeHex didn't make gives an error that matches hashids.ErrInvalidHash.
+// A hash that isn't what the connection's EncodeHex would write gives an error that matches
+// hashids.ErrInvalidHash.
 func DecodeHex(ctx context.Context, hash string) (string, error) {
 	return From(ctx).DecodeHex(hash)
 }

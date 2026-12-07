@@ -538,7 +538,7 @@ id = "hashids.construct.alphabet.whitespace-control"
 upstream = "Other whitespace and control characters are accepted (then break `decode` through `trim()`)"
 status = "diverged"
 core = false
-reason = "An alphabet with whitespace or a control character is rejected. PHP accepts it, and a hash that ends with such a character then fails to decode."
+reason = "An alphabet with whitespace or a control character is rejected. PHP accepts it, and a hash that ends with a character its trim() removes, such as a line feed, then fails to decode."
 tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejectsInvalidConfig"]
 
 [[ability]]

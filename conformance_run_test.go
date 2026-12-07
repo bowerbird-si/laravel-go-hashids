@@ -277,6 +277,10 @@ func (r *run) decodeHex(s fixtureStep) outcome {
 	case strings.Trim(hash, trimCharacters) != hash:
 		return outcome{kind: different, reason: reasonTrim, detail: "PHP trims the hash and decodes it; Go rejects it"}
 	default:
+		if again, hexErr := c.EncodeHex(want); hexErr == nil && again == hash {
+			// The hash is what EncodeHex gives for PHP's answer, so Go had to decode it.
+			return r.difference(fmt.Sprintf("Go rejects %q, which is EncodeHex(%q): %v", hash, want, err))
+		}
 		// PHP drops each number's first hex digit without checking it was the marker.
 		return outcome{kind: different, reason: reasonHexMarker, detail: fmt.Sprintf("PHP reads %q from a hash EncodeHex doesn't give; Go rejects it", want)}
 	}

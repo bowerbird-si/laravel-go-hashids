@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/big"
 	"strings"
@@ -386,5 +387,41 @@ func TestAStructThatHoldsAConfig(t *testing.T) {
 				t.Errorf("%s of %s prints the salt: %v; want %v", handler, name, leaked, want)
 			}
 		}
+	}
+}
+
+// redactingSettings is the remedy the docs name for a struct that keeps a Config in an
+// unexported field: a Format method, which fmt calls for every verb, and a LogValue.
+type redactingSettings struct{ connection Config }
+
+func (redactingSettings) Format(f fmt.State, _ rune) { io.WriteString(f, "settings{…}") }
+
+func (redactingSettings) LogValue() slog.Value { return slog.StringValue("settings{…}") }
+
+// stringOnlySettings has a String method and nothing else.
+type stringOnlySettings struct{ connection Config }
+
+func (stringOnlySettings) String() string { return "settings{…}" }
+
+// The remedy keeps the salt out under every verb and in slog. A String method alone doesn't:
+// %#v prints the fields.
+func TestARedactingStruct(t *testing.T) {
+	const salt = "a secret salt"
+	redacting := redactingSettings{Config{Salt: salt}}
+	texts := []string{
+		fmt.Sprint(redacting), fmt.Sprintf("%v %+v %#v %s %d %q %x", redacting, redacting, redacting, redacting, redacting, redacting, redacting),
+		redacting.LogValue().String(), slog.Any("settings", redacting).Value.Resolve().String(),
+	}
+	var buf bytes.Buffer
+	slog.New(slog.NewTextHandler(&buf, nil)).Info("value", "settings", redacting)
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("value", "settings", redacting)
+	texts = append(texts, buf.String())
+	for _, text := range texts {
+		if text == "" || strings.Contains(text, salt) {
+			t.Errorf("a redacting struct prints %q", text)
+		}
+	}
+	if text := fmt.Sprintf("%#v", stringOnlySettings{Config{Salt: salt}}); !strings.Contains(text, salt) {
+		t.Errorf("a String method alone now covers %%#v: %q", text)
 	}
 }

@@ -31,7 +31,8 @@ const (
 	reasonTrim          = "hashids.decode.trim"
 	reasonHexMarker     = "hashids.decode.hex.no-marker"
 	reasonEmptyAlphabet = "go:empty-alphabet"
-	reasonFactory       = "laravel-hashids.provider.factory"
+	reasonManager       = "laravel-hashids.provider.manager"
+	reasonRegister      = "laravel-hashids.provider.register"
 	reasonNone          = ""
 )
 
@@ -575,6 +576,11 @@ func (b *bridge) call(s fixtureStep) outcome {
 				return laravelhashids.DecodeHex(b.ctx, hash)
 			}
 			return b.manager.DecodeHex(hash)
+		}, func(hex string) (string, error) {
+			if facade {
+				return laravelhashids.EncodeHex(b.ctx, hex)
+			}
+			return b.manager.EncodeHex(hex)
 		})
 	}
 	if s.PHP.Throws != nil {
@@ -590,15 +596,22 @@ const (
 	widthBig
 )
 
+// width is the narrowest Go type that holds every number: int64, uint64, or none. A negative
+// number needs the signed type, so a list that mixes one with a number above math.MaxInt64 has
+// no narrow type.
 func width(values []*big.Int) int {
-	w := widthInt64
+	w, negative := widthInt64, false
 	for _, n := range values {
+		negative = negative || n.Sign() < 0
 		if n.Sign() >= 0 && !n.IsInt64() {
 			w = widthUint64
 		}
 		if n.Sign() < 0 && !n.IsInt64() || n.Sign() >= 0 && !n.IsUint64() {
 			return widthBig
 		}
+	}
+	if negative && w == widthUint64 {
+		return widthBig
 	}
 	return w
 }
@@ -681,8 +694,9 @@ func (b *bridge) compareNumbers(s fixtureStep, hash string, call func() ([]*big.
 }
 
 // compareHex compares decodeHex's answer. PHP drops each number's first hex digit without
-// checking it was the marker encodeHex wrote.
-func (b *bridge) compareHex(s fixtureStep, hash string, call func() (string, error)) outcome {
+// checking it was the marker encodeHex wrote, so its answer for another hash proves nothing:
+// only when EncodeHex gives the hash for that answer did Go have to decode it.
+func (b *bridge) compareHex(s fixtureStep, hash string, call func() (string, error), encode func(string) (string, error)) outcome {
 	got, err := call()
 	if s.PHP.Throws != nil {
 		if err != nil {
@@ -701,22 +715,32 @@ func (b *bridge) compareHex(s fixtureStep, hash string, call func() (string, err
 	case strings.Trim(hash, trimCharacters) != hash:
 		return b.difference(reasonTrim, "PHP trims the hash and decodes it; Go rejects it")
 	}
+	if again, hexErr := encode(want); hexErr == nil && again == hash {
+		return b.difference(reasonNone, fmt.Sprintf("Go rejects %q, which is EncodeHex(%q): %v", hash, want, err))
+	}
 	return b.difference(reasonHexMarker, fmt.Sprintf("PHP reads %q from a hash EncodeHex doesn't give", want))
 }
 
 // providerResolve covers the container bindings: `hashids` is the manager, and
-// `hashids.connection` the default connection. The factory has no Go binding.
+// `hashids.connection` the default connection. The factory has no Go binding, and neither has
+// the class name PHP resolves through an alias of `hashids`: Go has the one function From.
 func (b *bridge) providerResolve(s fixtureStep) outcome {
-	switch s.Args[0].(string) {
+	switch name := s.Args[0].(string); name {
 	case "hashids", `Vinkla\Hashids\HashidsManager`:
-		if facade := laravelhashids.From(b.ctx); !reflect.DeepEqual(facade, b.manager) {
+		// Each resolution takes its own copy, as From gives one: a later `same` step then
+		// compares two copies, not one pointer the runner handed out twice.
+		facade := laravelhashids.From(b.ctx)
+		if !reflect.DeepEqual(facade, b.manager) {
 			return b.difference(reasonNone, "From doesn't answer the application's manager")
 		}
-		return b.handleResult(s, b.manager, nil)
+		if name != "hashids" {
+			return outcome{uncompared: true, reason: reasonManager, value: b.register(s, facade)}
+		}
+		return b.handleResult(s, facade, nil)
 	case "hashids.factory", `Vinkla\Hashids\HashidsFactory`:
 		// Go has no factory object: hashids.New is the factory. A token stands in so that the
 		// steps after this one have a handle; the step itself compares nothing.
-		return outcome{uncompared: true, reason: reasonFactory, value: b.register(s, theFactory{})}
+		return outcome{uncompared: true, reason: reasonRegister, value: b.register(s, theFactory{})}
 	case "hashids.connection", `Hashids\Hashids`:
 		c, err := b.connection("")
 		if err != nil {
@@ -837,9 +861,16 @@ func (b *bridge) identity(s fixtureStep) outcome {
 				same = sameConnection(x, y)
 			}
 		}
+		if x, ok := a.(*hashids.Manager); ok {
+			if y, ok := other.(*hashids.Manager); ok {
+				// From gives a copy of the manager at each call: two are the same manager when
+				// their connections and settings are.
+				same = reflect.DeepEqual(x, y)
+			}
+		}
 		if _, ok := a.(theFactory); ok {
 			// The factory is a token in Go: whether two resolutions are one instance isn't Go's to answer.
-			return outcome{uncompared: true, reason: reasonFactory}
+			return outcome{uncompared: true, reason: reasonRegister}
 		}
 		if same != want {
 			return b.difference(reasonNone, "Go's instances are the same where PHP's aren't, or the other way round")
@@ -848,7 +879,7 @@ func (b *bridge) identity(s fixtureStep) outcome {
 	}
 	if s.Target == nil {
 		// No target: PHP names the application's manager.
-		if m, ok := b.handles["h1"].(*hashids.Manager); ok && phpClass(b.t, s) == `Vinkla\Hashids\HashidsManager` && m == b.manager {
+		if m, ok := b.handles["h1"].(*hashids.Manager); ok && phpClass(b.t, s) == `Vinkla\Hashids\HashidsManager` && reflect.DeepEqual(m, b.manager) {
 			return outcome{}
 		}
 		return unsupported("handle_class without a target")
@@ -863,13 +894,13 @@ func (b *bridge) identity(s fixtureStep) outcome {
 			return outcome{}
 		}
 	case `Vinkla\Hashids\HashidsManager`:
-		if found == b.manager {
+		if m, ok := found.(*hashids.Manager); ok && reflect.DeepEqual(m, b.manager) {
 			return outcome{}
 		}
 	case `Vinkla\Hashids\HashidsFactory`:
 		if _, ok := found.(theFactory); ok {
 			// A token stands in for the factory, so the class isn't compared.
-			return outcome{uncompared: true, reason: reasonFactory}
+			return outcome{uncompared: true, reason: reasonRegister}
 		}
 	}
 	return unsupported("handle_class of " + phpClass(b.t, s))
