@@ -5,12 +5,11 @@ This page installs the `hashids` package and shows how to encode ids, decode the
 ## Install
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-hashids@main
+go get github.com/bowerbird-si/laravel-go-hashids
 ```
 
-The package is a pre-release; it installs from the main branch until its first release. It needs Go 1.27
-and imports only the standard library. It builds on 32-bit platforms too; the `laravelhashids` package adds
-the framework, which needs a 64-bit platform.
+It needs Go 1.27 and imports only the standard library. It builds on 32-bit platforms too; the
+`laravelhashids` package adds the framework, which needs a 64-bit platform.
 
 ```go
 import "github.com/bowerbird-si/laravel-go-hashids"

@@ -5,8 +5,6 @@ Turn ids into short strings such as `jR` and back, with the same hashes as PHP's
 A hash hides a number from a casual reader. It is not encryption and not a permission check: decode it,
 then look the record up and authorise the request as with any other id.
 
-Install the pre-release from the main branch.
-
 | If you want to… | Read |
 | --- | --- |
 | Install the package, encode and decode ids, handle errors | [Getting started](getting-started.md) |
