@@ -90,7 +90,7 @@ connection with valid settings for new hashes.
 
 | PHP (vinkla/hashids) | Go (`laravelhashids`) |
 | --- | --- |
-| `composer require vinkla/hashids`, auto-discovered `HashidsServiceProvider` | `go get github.com/bowerbird-si/laravel-go-hashids@main`, then `laravelhashids.Package{}` in `laravel.Options.Packages` |
+| `composer require vinkla/hashids`, auto-discovered `HashidsServiceProvider` | `go get github.com/bowerbird-si/laravel-go-hashids`, then `laravelhashids.Package{}` in `laravel.Options.Packages` |
 | `php artisan vendor:publish --provider="Vinkla\Hashids\HashidsServiceProvider"` | nothing to publish: Laravel for Go has no config files |
 | `config/hashids.php` | the `HASHIDS_*` environment variables and `laravelhashids.New(func(cfg *hashids.ManagerConfig, env *config.Env) {…})` |
 | `'default' => 'main'` | `cfg.Default = "main"`, or `HASHIDS_CONNECTION=main` |
@@ -139,7 +139,7 @@ into nested config; Go treats both as ordinary names.
 
 - Errors instead of empty results, and integers instead of mixed values.
 - `Decode` doesn't trim, and checks the length of a hash first.
-- `DecodeHex` decodes only hashes `EncodeHex` made.
+- `DecodeHex` decodes only a string that `EncodeHex` would give back for the hex it returns.
 - Settings are checked when the program starts, and never change after.
 
 The [README](https://github.com/bowerbird-si/laravel-go-hashids#differences-from-php) lists every
