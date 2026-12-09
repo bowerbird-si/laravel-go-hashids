@@ -3,6 +3,7 @@ package hashids
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"slices"
@@ -81,6 +82,8 @@ func (r *run) compareString(s fixtureStep, got string, err error) outcome {
 	switch {
 	case want == "" && err != nil:
 		return outcome{} // PHP's empty answer is Go's typed error.
+	case err != nil && errors.Is(err, ErrTooLong):
+		return outcome{kind: different, reason: reasonMaxBytes, detail: "PHP puts no limit on a hash's length; Go's is Config.MaxBytes"}
 	case err != nil:
 		return r.difference("PHP gives a hash, Go rejects the input: " + err.Error())
 	case got != want:
@@ -233,6 +236,8 @@ func (r *run) decode(s fixtureStep) outcome {
 		return outcome{} // PHP's empty array is Go's typed error.
 	case err != nil && trimmed:
 		return outcome{kind: different, reason: reasonTrim, detail: "PHP trims the hash and decodes it; Go rejects it"}
+	case err != nil && errors.Is(err, ErrTooLong):
+		return outcome{kind: different, reason: reasonMaxBytes, detail: "PHP reads a hash of any length; Go's limit is Config.MaxBytes"}
 	case err != nil:
 		return r.difference("PHP decodes a hash Go rejects: " + err.Error())
 	case len(want) == 0:

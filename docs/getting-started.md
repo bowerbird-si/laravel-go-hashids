@@ -137,7 +137,8 @@ hash, _ = c.EncodeHex("507f1f77bcf86cd799439011")   // "y42LW46J9luq3Xq9XMly"
 ```
 
 `EncodeHex` returns `ErrInvalidHex` for an empty string or one with other characters (`"0x1f"`).
-`DecodeHex` accepts only a hash that `EncodeHex` made.
+`DecodeHex` accepts a string only when `EncodeHex` gives it back for the hex it returns, so a damaged
+hash is `ErrInvalidHash` where PHP returns a damaged string.
 
 ## Errors
 
@@ -163,10 +164,12 @@ default connection `ErrUnknownConnection`, from its decode methods too. Those er
 still reads one. `Config.Salt` is an exported field, so code that reads the field, or serialises the struct
 another way, writes it out.
 
-One more place prints it: a struct of your own that keeps a `Config` in an unexported field, and is printed
-with `fmt` or the text handler of `log/slog`. They call no method on such a field. Log the `Config` on its
-own, or give such a struct a `Format` method, which `fmt` calls for every verb, and a `LogValue`. A
-`String` method alone isn't enough: `%#v` still prints the fields.
+Two more places print it. A struct of your own that keeps one of the four types in an unexported field, as
+a value: `fmt` and the text handler of `log/slog` print that field, because they call no method there. Log
+the value on its own, or give your struct a `Format` method and a `LogValue`; a `String` method alone
+leaves `%#v` printing the fields. And a format string with a verb the value doesn't support, such as `%p`
+on a struct: `fmt` prints the fields, `Format` method or not. Pass `cfg.String()` when the format string
+isn't fixed.
 
 ## Next
 

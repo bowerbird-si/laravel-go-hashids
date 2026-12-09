@@ -12,8 +12,8 @@ url = "https://github.com/vinkla/laravel-hashids"
 [fixtures]
 # The fixtures come from their owner, the Rust port of the same package. `scripts/kit parity sync`
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
-count = 328
-source = "github.com/bowerbird-si/laravel-rust-hashids@f1b44ba1c3dbabeb977c4afeb8e8e0dcb7bd574b:conformance/fixtures"
+count = 332
+source = "github.com/bowerbird-si/laravel-rust-hashids@357a62d2d1304958b607f2be2c0c6d536a20de57:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]
@@ -172,7 +172,7 @@ id = "hashids.decode"
 upstream = "`decode($hash)`"
 status = "covered"
 core = true
-tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors", "config_test.go::TestMaxBytes", "hashids_test.go::TestByteLimitRegression"]
+tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestEncodePHPVectors", "config_test.go::TestMaxBytes", "hashids_test.go::TestByteLimitRegression", "budget_unix_test.go::TestDecodeWorkIsBounded"]
 
 [[ability]]
 id = "hashids.decode.invalid"
@@ -215,7 +215,7 @@ id = "hashids.decode.hex.no-marker"
 upstream = "No check of the marker nibble (decision 3)"
 status = "diverged"
 core = false
-reason = "DecodeHex accepts only a hash EncodeHex produced. PHP drops each number's first hex digit without checking it was the marker."
+reason = "DecodeHex accepts a string only when EncodeHex would give it back for the hex it returns, so the marker digit is checked. PHP drops each number's first hex digit without checking it was the marker."
 tests = ["conformance_test.go::TestConformance", "hashids_test.go::TestDecodeHexIsStrict"]
 
 [[ability]]
@@ -367,9 +367,10 @@ tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_t
 [[ability]]
 id = "laravel-hashids.manager.connection-config"
 upstream = "`getConnectionConfig(?string $name)` adds `name`; \"Connection [x] not configured.\""
-status = "covered"
+status = "diverged"
 core = false
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager"]
+reason = "Connection(name).Config() gives a connection's settings as its Codec uses them: the alphabet without repeated characters, and no name. PHP returns the raw config array with `name` added."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "manager_test.go::TestManager", "manager_test.go::TestConnectionNamesAreLiteral", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
 id = "laravel-hashids.manager.default-get"
@@ -467,15 +468,17 @@ tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelha
 [[ability]]
 id = "laravel-hashids.provider.manager"
 upstream = "Singleton `hashids`, alias `HashidsManager`"
-status = "covered"
+status = "diverged"
 core = true
-tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
+reason = "There is no container and no alias: From returns a copy of the installed manager at each call, and the class name HashidsManager has no counterpart."
+tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall", "laravelhashids/laravelhashids_test.go::TestFromHandsOutACopy", "laravelhashids/laravelhashids_test.go::TestFromCopiesTheInstalledManager"]
 
 [[ability]]
 id = "laravel-hashids.provider.connection"
 upstream = "Binding `hashids.connection`, alias `Hashids\\Hashids`"
-status = "covered"
+status = "diverged"
 core = true
+reason = "Connection(ctx, \"\") is the binding: it returns a copy of the default connection. The class name Hashids\\Hashids has no counterpart in Go."
 tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall"]
 
 [[ability]]
@@ -535,7 +538,7 @@ tests = ["conformance_test.go::TestConformance", "config_test.go::TestNewRejects
 
 [[ability]]
 id = "hashids.construct.alphabet.whitespace-control"
-upstream = "Other whitespace and control characters are accepted (then break `decode` through `trim()`)"
+upstream = "Other whitespace and control characters are accepted (a hash that ends with one of `trim()`'s characters then fails to decode)"
 status = "diverged"
 core = false
 reason = "An alphabet with whitespace or a control character is rejected. PHP accepts it, and a hash that ends with a character its trim() removes, such as a line feed, then fails to decode."
@@ -634,3 +637,11 @@ status = "diverged"
 core = false
 reason = "The package functions cover encode, decode, encodeHex, decodeHex and connection. The other manager methods are reached through From."
 tests = ["laravelhashids/conformance_test.go::TestBridgeConformance", "laravelhashids/laravelhashids_test.go::TestDefaultInstall", "manager_test.go::TestManager"]
+
+[[ability]]
+id = "hashids.max-hash-bytes"
+upstream = "No limit on a hash's length, in `encode`, `encodeHex` or `decode`"
+status = "diverged"
+core = false
+reason = "A hash is at most Config.MaxBytes bytes, 4096 by default and 16384 at most, on encode and on decode: a longer one is ErrTooLong, checked before any other work. PHP has no limit, and a long hash costs it quadratic work."
+tests = ["conformance_test.go::TestConformance", "config_test.go::TestMaxBytes", "hashids_test.go::TestByteLimitRegression", "budget_unix_test.go::TestDecodeWorkIsBounded"]

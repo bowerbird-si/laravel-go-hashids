@@ -3,7 +3,8 @@
 This page lists each vinkla/hashids and hashids/hashids call and its Go equivalent, for code moving from PHP.
 
 The same salt, minimum length and alphabet give the same hashes in PHP and in Go, so hashes already in
-your URLs and database keep working.
+your URLs and database keep working, as long as each hash is at most `Config.MaxBytes` bytes (4096 by
+default, 16384 at most). PHP has no such limit: a longer hash is `ErrTooLong` here.
 
 ```php
 $hashids = new Hashids('my project', 8);
@@ -49,7 +50,7 @@ PHP signals a problem with an empty value; Go returns an error.
 | `decode('invalid')` | `[]` | `ErrInvalidHash` |
 | `decode('  jR  ')` | `[1]`: PHP trims whitespace | `ErrInvalidHash` |
 | `decode($hash)` of a number above `PHP_INT_MAX` | a decimal string in the array | `ErrOutOfRange` from `Decode`; the number from `DecodeUint64` or `DecodeBig` |
-| `decodeHex('lY5')`, the hash of 47 | `'f'` | `ErrInvalidHash`: only hashes from `EncodeHex` decode |
+| `decodeHex('lY5')`, the hash of 47 | `'f'` | `ErrInvalidHash`: only a string that `EncodeHex` gives back decodes |
 | a hash longer than 4096 bytes | decoded, slowly | `ErrTooLong`; raise `Config.MaxBytes` up to 16384 if you need longer hashes |
 
 Where PHP code checks for an empty result, check the error:
@@ -99,8 +100,8 @@ connection with valid settings for new hashes.
 | `Hashids::decode($hash)` | `laravelhashids.Decode(ctx, hash)`, or `DecodeID` for one id |
 | `Hashids::encodeHex($hex)`, `Hashids::decodeHex($hash)` | `laravelhashids.EncodeHex(ctx, hex)`, `laravelhashids.DecodeHex(ctx, hash)` |
 | `Hashids::connection('alternative')->encode($id)` | `c, err := laravelhashids.Connection(ctx, "alternative")`, then `c.Encode(id)` |
-| `app('hashids')`, `HashidsManager` injected | `laravelhashids.From(ctx)`, a `*hashids.Manager` |
-| `app('hashids.connection')` | `laravelhashids.From(ctx).Default()` |
+| `app('hashids')`, `HashidsManager` injected | `laravelhashids.From(ctx)`, a copy of the application's `*hashids.Manager`; Go has no container aliases |
+| `app('hashids.connection')` | `laravelhashids.Connection(ctx, "")`; the class alias `Hashids\Hashids` has no counterpart |
 | `app('hashids.factory')`, `HashidsFactory::make($config)` | `hashids.New(config)` |
 
 `ctx` is the request's context: a `*web.Request` is one. See [Laravel for Go](laravel.md).
@@ -124,7 +125,7 @@ throws for an empty one.
 | `getDefaultConnection()` | `DefaultName()` |
 | `setDefaultConnection('name')` | `WithDefault("name")`, which returns another manager |
 | `getConnections()` | `Names()`: every configured connection, not only the ones used so far |
-| `getConnectionConfig('name')` | `Connection("name")`, then `.Config()`; or `Config().Connections["name"]` |
+| `getConnectionConfig('name')` | `Connection("name")`, then `.Config()`: the settings the codec uses, without repeated alphabet characters and without the name PHP adds |
 | `getConfig()` | `Config()`, a copy of the settings |
 | `getFactory()` | `hashids.New` |
 | `encode`, `decode`, `encodeHex`, `decodeHex` through `__call` | `Encode`, `Decode`, `EncodeHex`, `DecodeHex` (and `EncodeUint64`, `DecodeUint64`, `EncodeBig`, `DecodeBig`, `DecodeID`) |

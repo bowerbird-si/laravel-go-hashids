@@ -352,25 +352,48 @@ func mustHash(t *testing.T, c *Codec, numbers ...int64) string {
 	return hash
 }
 
-// The boundary of the redaction, as fmt and log/slog behave. A Config prints without its salt
-// wherever its String method is reached: as the value itself, in a slice, or in an exported
-// field. In an unexported field of another struct, by value or through a pointer, fmt and the
-// text handler print the salt, because they call no method there. A type that keeps a Config in
-// an unexported field needs a String and a LogValue of its own, as the docs say.
+// The boundary of the redaction, as fmt and log/slog behave. A Config, Codec, Manager or
+// ManagerConfig prints without its salt wherever its String method is reached: as the value
+// itself, in a slice, or in an exported field. In an unexported field of another struct, by
+// value or through a pointer to that struct, fmt and the text handler print the salt, because
+// they call no method there. A type that keeps one of the four in an unexported field needs a
+// Format method and a LogValue of its own, as the docs say.
 func TestAStructThatHoldsAConfig(t *testing.T) {
 	const salt = "a secret salt"
 	cfg := Config{Salt: salt}
+	c, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mc := DefaultManagerConfig()
+	mc.Connections["main"] = cfg
+	m, err := NewManager(mc)
+	if err != nil {
+		t.Fatal(err)
+	}
 	type exported struct{ Connection Config }
-	type unexported struct{ connection Config }
+	type unexported struct {
+		connection Config
+		codec      Codec
+		manager    Manager
+		config     ManagerConfig
+	}
+	type byPointer struct {
+		codec   *Codec
+		manager *Manager
+	}
 	values := map[string]struct {
 		value any
 		leaks bool
 	}{
 		"an exported field, by value":   {exported{cfg}, false},
 		"an exported field, by pointer": {&exported{cfg}, false},
-		"an unexported field, by value": {unexported{cfg}, true},
-		"an unexported field, pointer":  {&unexported{cfg}, true},
 		"a slice of Config":             {[]Config{cfg}, false},
+		"unexported values, by value":   {unexported{cfg, *c, *m, mc}, true},
+		"unexported values, by pointer": {&unexported{cfg, *c, *m, mc}, true},
+		"unexported pointers":           {byPointer{c, m}, false},
+		"a Codec":                       {c, false},
+		"a Manager":                     {m, false},
 	}
 	handlers := map[string]func(*bytes.Buffer) slog.Handler{
 		"TextHandler": func(b *bytes.Buffer) slog.Handler { return slog.NewTextHandler(b, nil) },
@@ -391,7 +414,8 @@ func TestAStructThatHoldsAConfig(t *testing.T) {
 }
 
 // redactingSettings is the remedy the docs name for a struct that keeps a Config in an
-// unexported field: a Format method, which fmt calls for every verb, and a LogValue.
+// unexported field: a Format method, which fmt calls for the verbs a value supports, and a
+// LogValue.
 type redactingSettings struct{ connection Config }
 
 func (redactingSettings) Format(f fmt.State, _ rune) { io.WriteString(f, "settings{…}") }
@@ -403,11 +427,15 @@ type stringOnlySettings struct{ connection Config }
 
 func (stringOnlySettings) String() string { return "settings{…}" }
 
-// The remedy keeps the salt out under every verb and in slog. A String method alone doesn't:
-// %#v prints the fields.
+// The remedy keeps the salt out under the supported verbs and in slog. A String method alone
+// doesn't: %#v prints the fields. And the remedy has a boundary of its own: a verb the value
+// doesn't support, such as %p, makes fmt print the fields without calling Format, for the bare
+// Config as much as for the redacting struct. The docs say to pass cfg.String() when the format
+// string isn't fixed.
 func TestARedactingStruct(t *testing.T) {
 	const salt = "a secret salt"
-	redacting := redactingSettings{Config{Salt: salt}}
+	cfg := Config{Salt: salt}
+	redacting := redactingSettings{cfg}
 	texts := []string{
 		fmt.Sprint(redacting), fmt.Sprintf("%v %+v %#v %s %d %q %x", redacting, redacting, redacting, redacting, redacting, redacting, redacting),
 		redacting.LogValue().String(), slog.Any("settings", redacting).Value.Resolve().String(),
@@ -423,5 +451,14 @@ func TestARedactingStruct(t *testing.T) {
 	}
 	if text := fmt.Sprintf("%#v", stringOnlySettings{Config{Salt: salt}}); !strings.Contains(text, salt) {
 		t.Errorf("a String method alone now covers %%#v: %q", text)
+	}
+	for name, value := range map[string]any{"a redacting struct": redacting, "a Config": cfg} {
+		var pointer any = "%p"
+		if text := fmt.Sprintf(pointer.(string), value); !strings.Contains(text, salt) {
+			t.Errorf("%%p of %s no longer prints the fields: %q", name, text)
+		}
+	}
+	if text := fmt.Sprintf("%s and %d", cfg.String(), 1); strings.Contains(text, salt) {
+		t.Errorf("cfg.String() prints the salt: %q", text)
 	}
 }

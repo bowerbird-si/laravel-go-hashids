@@ -42,10 +42,12 @@ var (
 	ErrInvalidNumber = errors.New("hashids: number must be non-negative")
 	// ErrInvalidHex is returned by EncodeHex for an empty or non-hexadecimal string. PHP returns "".
 	ErrInvalidHex = errors.New("hashids: invalid hexadecimal string")
-	// ErrInvalidHash is matched by every error a Decode method returns for a hash it rejects: the
-	// input is not a hash this Codec produces. PHP returns an empty array, or "". It is not matched
-	// by what a nil or zero Codec answers, ErrInvalidOption, nor by ErrUnknownConnection from a
-	// Manager without its default connection: those are configuration mistakes, not bad input.
+	// ErrInvalidHash is matched by every error a Decode method returns when it rejects a hash: the
+	// input is not a hash this Codec produces, or it is a valid hash that this decoder can't answer,
+	// because it holds another number of values or a number outside the decoder's type (then
+	// ErrOutOfRange matches too). PHP returns an empty array, or "". It is not matched by what a
+	// nil or zero Codec answers, ErrInvalidOption, nor by ErrUnknownConnection from a Manager
+	// without its default connection: those are configuration mistakes, not bad input.
 	ErrInvalidHash = errors.New("hashids: invalid hash")
 	// ErrOutOfRange is matched, together with ErrInvalidHash, when a valid hash holds a number that
 	// does not fit the requested type. PHP returns such a number as a decimal string.
@@ -53,9 +55,9 @@ var (
 	// ErrTooLong is returned by Encode when its hash would be longer than Config.MaxBytes, and matched
 	// together with ErrInvalidHash when a hash given to a Decode method is. PHP has no limit.
 	ErrTooLong = errors.New("hashids: hash too long")
-	// ErrUnknownConnection is returned for a connection name that isn't configured, and by every
-	// method of a zero Manager, whose default connection is missing. PHP throws
-	// InvalidArgumentException "Connection [x] not configured.".
+	// ErrUnknownConnection is returned for a connection name that isn't configured, and by the
+	// methods of a zero Manager that need a connection, since its default connection is missing.
+	// PHP throws InvalidArgumentException "Connection [x] not configured.".
 	ErrUnknownConnection = errors.New("hashids: unknown connection")
 
 	// errOverflow tells DecodeUint64 that a number exceeds uint64 and DecodeBig must settle the hash.

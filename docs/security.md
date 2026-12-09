@@ -66,11 +66,16 @@ What decoding doesn't do:
 
 Keep the salt out of your repository, like other configuration, but don't rely on it staying secret.
 `Config`, `Codec`, `Manager` and `ManagerConfig` print and log without the salt, and `encoding/json`
-refuses to write a `Config`. `Config.Salt` is an exported field: code that reads the field, or serialises
-the struct another way, writes the salt out. So does a struct of your own that keeps a `Config` in an
-unexported field, when `fmt` or the text handler of `log/slog` prints it. Log the `Config` on its own, or
-give such a struct a `Format` method, which `fmt` calls for every verb, and a `LogValue`; a `String`
-method alone leaves `%#v` printing the fields.
+refuses to write a `Config`. Three places still print it:
+
+- `Config.Salt` is an exported field: code that reads the field, or serialises the struct another way,
+  writes the salt out.
+- A struct of your own that keeps one of the four types in an unexported field, as a value: `fmt` and the
+  text handler of `log/slog` print that field's contents, because they call no method there. Log the
+  value on its own, or give your struct a `Format` method and a `LogValue`. A `String` method alone
+  leaves `%#v` printing the fields.
+- A format string with a verb the value doesn't support, such as `%p` on a struct: `fmt` then prints the
+  fields, `Format` method or not. Pass `cfg.String()` when the format string isn't fixed.
 
 ## Rotating the salt
 

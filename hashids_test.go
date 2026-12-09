@@ -265,8 +265,8 @@ func TestHexPHPVectors(t *testing.T) {
 	}
 }
 
-// Unlike PHP, DecodeHex accepts only a hash of EncodeHex. PHP returns the number's hexadecimal
-// digits without their first, whatever the hash.
+// Unlike PHP, DecodeHex accepts a string only when EncodeHex would give it back for the hex it
+// returns. PHP returns the number's hexadecimal digits without their first, whatever the hash.
 func TestDecodeHexIsStrict(t *testing.T) {
 	c, err := New(Config{})
 	if err != nil {

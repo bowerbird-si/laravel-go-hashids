@@ -110,7 +110,8 @@ func New(cfg Config) (*Codec, error) {
 			return nil, fmt.Errorf("%w: Alphabet contains a space", ErrInvalidOption)
 		}
 		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			// PHP accepts these, and a hash that ends with one of them then fails to decode.
+			// PHP accepts these. A hash that ends with a character its trim() removes, such as a line
+			// feed, then fails to decode.
 			return nil, fmt.Errorf("%w: Alphabet contains the whitespace or control character %q", ErrInvalidOption, r)
 		}
 		seen[r] = true

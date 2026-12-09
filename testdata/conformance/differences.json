@@ -38,9 +38,9 @@
                 "rust",
                 "go"
             ],
-            "php": "An alphabet may contain a tab, a carriage return, NUL and other whitespace or control characters. A hash that ends with one of them then fails to decode, because decode() trims them.",
+            "php": "An alphabet may contain a tab, a carriage return, NUL and other whitespace or control characters. A hash that ends with one of the six characters decode() trims, such as a tab or a carriage return, then fails to decode; one that ends with a no-break space or a form feed still decodes.",
             "port": "Rejects an alphabet with any whitespace or control character. A space keeps PHP's own error.",
-            "reason": "Such an alphabet can't round-trip in PHP, and a control character in a URL is a mistake."
+            "reason": "Such an alphabet can make hashes that PHP can't decode again, and a control character in a URL is a mistake. One rule for all of them is simpler than a list of six."
         },
         {
             "ability": "hashids.construct.alphabet.max-length",
@@ -158,99 +158,245 @@
                 "rust",
                 "go"
             ],
-            "php": "shuffle() remembers every (alphabet, salt) pair the instance sees. The first character of every decoded hash picks a pair, so the cache grows with distinct inputs.",
+            "php": "shuffle() remembers every shuffled alphabet. A decode adds an entry for each of its numbers, so a hash of 100 numbers adds 100 entries.",
             "port": "No cache: every shuffle is computed again, in a few hundred operations.",
             "reason": "Untrusted input must not grow memory."
         },
         {
+            "ability": "hashids.max-hash-bytes",
+            "ports": [
+                "rust"
+            ],
+            "php": "PHP puts no limit on a hash's length: encode() returns every number's digits and pads to any minimum, and decode() reads a hash of any length.",
+            "port": "A hash is at most 4096 bytes, on encode and on decode. More than 2048 numbers, or a hash above that size on decode, is a TooLong error before anything is allocated for it. On encode, a hash is refused as soon as it passes the size, with one number's digits of slack.",
+            "reason": "Decode takes input from URLs: its work must be bounded whatever the input's length."
+        },
+        {
+            "ability": "hashids.decode.hex.big-typeerror",
+            "ports": [
+                "rust"
+            ],
+            "php": "decodeHex(encode(u64::MAX)) throws TypeError: encode() writes no marker, so the number reaches dechex() as a string.",
+            "port": "The hash is invalid, and nothing throws.",
+            "reason": "A type error from a hash is a crash; the hash simply isn't one encodeHex() made."
+        },
+        {
+            "ability": "hashids.multi-byte-split",
+            "ports": [
+                "rust"
+            ],
+            "php": "multiByteSplit() splits with a regular expression whose `.` doesn't match a line feed, so a line feed stays attached to the character before it.",
+            "port": "Text is Unicode scalar values, one character each: there is no split to get wrong, and a line feed in a salt is rejected.",
+            "reason": "A split that depends on a regular expression's gaps has no equivalent worth keeping."
+        },
+        {
             "ability": "laravel-hashids.config.connections.alternative",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "The shipped config has an `alternative` connection whose length is the string 'your-length-integer'. Using it throws TypeError.",
-            "port": "Only `main` is shipped, with PHP's values.",
-            "reason": "A connection that throws isn't an example; the guide shows how to add one."
+            "php": "The shipped config has an `alternative` connection whose length is the placeholder `'your-length-integer'`: `connection('alternative')` throws `TypeError` the first time it's used.",
+            "port": "The default config has one connection, `main`.",
+            "reason": "The example can only fail, and a length that must be an integer has no room for a placeholder."
+        },
+        {
+            "ability": "laravel-hashids.config.connection.length",
+            "ports": [
+                "rust"
+            ],
+            "php": "A connection's `length` takes any integer: a negative one pads nothing, and a large one pads every hash to that length. A numeric string sits in the config until its first use throws `TypeError`.",
+            "port": "The length is an integer from 0 to 1024. Anything else stops the application at boot, and a non-integer can't be configured.",
+            "reason": "A length is configuration: a mistake should stop the application instead of allocating."
         },
         {
             "ability": "laravel-hashids.config.connection.driver",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "A connection may name a `driver`, which selects an extension registered with extend().",
-            "port": "No `driver` key.",
-            "reason": "There is one implementation. See laravel-hashids.manager.extend."
+            "php": "A `driver` key in a connection's config selects a custom implementation registered with `extend()`.",
+            "port": "A connection is its salt, length and alphabet. There is no driver key.",
+            "reason": "`extend()` has no equivalent here, so a key that only selects an extension would do nothing."
         },
         {
             "ability": "laravel-hashids.config.merge",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "mergeConfigFrom() merges the package's config file with the application's, key by key at the top level.",
-            "port": "The config section holds the package's defaults; the application changes it in its config file or in with_config.",
-            "reason": "Laravel for Rust has no config arrays to merge. An application can keep the defaults and change one connection, which PHP's top-level merge can't do."
+            "php": "At boot the provider merges its `config/hashids.php` into the application's config: keys the application set win, and its `connections` replace the package's.",
+            "port": "There is no file to merge. The application changes the `HashidsConfig` section in its builder, and that section is the configuration.",
+            "reason": "A typed section with defaults takes the file's place, and needs no publishing or merging."
         },
         {
             "ability": "laravel-hashids.config.publish",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "vendor:publish copies config/hashids.php into the application.",
-            "port": "There is no file to publish; the guide shows the whole default configuration and the environment variables.",
-            "reason": "Laravel for Rust configures packages in code and in the environment."
+            "php": "`vendor:publish` copies `config/hashids.php` into the application.",
+            "port": "Nothing is published. The configuration is the `HashidsConfig` section and four environment variables.",
+            "reason": "There is no config file to copy."
+        },
+        {
+            "ability": "laravel-hashids.factory.get-client",
+            "ports": [
+                "rust"
+            ],
+            "php": "`getClient()` builds the client itself: `new Hashids($salt, $length, $alphabet)`. The factory is a singleton with a class alias.",
+            "port": "`Options::build` always returns a `Hashids`.",
+            "reason": "There is one implementation, so there is nothing to swap and no factory object to share."
         },
         {
             "ability": "laravel-hashids.manager.connection.falsy-name",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "$name ?: $default: an empty name and the name '0' both mean the default connection.",
-            "port": "An empty name means the default connection. '0' is a connection name.",
-            "reason": "PHP's rule makes a connection named '0' unreachable."
+            "php": "`connection('')` and `connection('0')` both give the default connection, because the manager checks the name with PHP's falsy cast.",
+            "port": "An empty name is the default connection. `'0'` is a connection's name.",
+            "reason": "`'0'` is a name someone configured. Reading it as no name makes that connection unreachable."
         },
         {
             "ability": "laravel-hashids.manager.reconnect",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "reconnect($name) drops the cached connection and builds it again.",
-            "port": "Connections are immutable and built once, at boot.",
-            "reason": "Rebuilding would give the same value; there is nothing to reconnect to."
+            "php": "`reconnect($name)` drops a connection's instance and returns a new one, built from the config as it is then.",
+            "port": "The manager is immutable and builds every connection when it's made. Changed settings give a new manager.",
+            "reason": "Nothing is built lazily, so there is nothing to rebuild."
         },
         {
             "ability": "laravel-hashids.manager.disconnect",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "disconnect($name) forgets the cached connection.",
-            "port": "Nothing to disconnect.",
-            "reason": "A connection holds no I/O and no state."
+            "php": "`disconnect($name)` forgets a connection's instance. `disconnect()` forgets the default connection's, and no other.",
+            "port": "The manager is immutable: it keeps its connections for as long as it lives.",
+            "reason": "Nothing is built lazily, so there is nothing to forget."
         },
         {
             "ability": "laravel-hashids.manager.connection-config",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "getConnectionConfig($name) returns the connection's config array with its name, and reads the name with dot notation.",
-            "port": "The configuration is the `hashids` config section: read `connections` there. An unknown name is `ManagerError::NotConfigured`.",
-            "reason": "The config is typed and always at hand; no second copy with PHP's dot-notation lookups."
+            "php": "`getConnectionConfig($name)` returns a connection's config array with its `name`, reading the name with dot notation: `main.salt` reaches a nested value or throws `TypeError`.",
+            "port": "`HashidsConfig::connection_options(name)` returns a connection's settings by its literal name, or `None`.",
+            "reason": "A connection name is a key, not a path."
         },
         {
             "ability": "laravel-hashids.manager.named-config",
             "ports": [
+                "rust"
+            ],
+            "php": "Laravel Manager's protected `getNamedConfig()` looks a connection up in any config key and builds the `Connection [x] not configured.` message.",
+            "port": "`HashidsManager::new` checks that the default connection exists, and `connection()` reports a missing one.",
+            "reason": "One config key holds the connections, so the generic lookup has no work left."
+        },
+        {
+            "ability": "laravel-hashids.manager.default-set",
+            "ports": [
+                "rust"
+            ],
+            "php": "`setDefaultConnection($name)` writes `hashids.default` in the running application, and the next call uses the new default.",
+            "port": "The default is fixed when the manager is built. `connection(name)` picks another connection.",
+            "reason": "Changing global config at runtime makes each request depend on the requests before it."
+        },
+        {
+            "ability": "laravel-hashids.manager.extend",
+            "ports": [
+                "rust"
+            ],
+            "php": "`extend($name, Closure)` registers a resolver that builds connections for a driver or a name.",
+            "port": "Every connection is a `Hashids` built from its settings.",
+            "reason": "A closure isn't configuration, and no second implementation is needed."
+        },
+        {
+            "ability": "laravel-hashids.manager.connections",
+            "ports": [
+                "rust"
+            ],
+            "php": "`getConnections()` lists the connections built so far, which is none before the first use.",
+            "port": "`connection_names()` lists every configured connection.",
+            "reason": "All connections are built at boot, so a lazy list has no equivalent."
+        },
+        {
+            "ability": "laravel-hashids.manager.factory",
+            "ports": [
+                "rust"
+            ],
+            "php": "`getFactory()` returns the container's `HashidsFactory`.",
+            "port": "`Options::build` is the factory. There is nothing to get.",
+            "reason": "A builder without state needs no object to pass around."
+        },
+        {
+            "ability": "laravel-hashids.manager.create-connection",
+            "ports": [
                 "rust",
                 "go"
             ],
-            "php": "getNamedConfig() reads the config with Arr::get, so a name with a dot walks into nested arrays.",
-            "port": "Connection names are literal keys.",
-            "reason": "A name is a name."
+            "php": "protected createConnection(array $config): the hook a subclass overrides to build a connection",
+            "port": "Rust: `HashidsManager::new` builds each connection with `Options::build` from its own settings, and an application can't substitute its own. Go: NewManager builds each connection with hashids.New from its own config, and an application can't substitute its own",
+            "reason": "Connections are immutable values built once at startup, so there is nothing to override at runtime"
+        },
+        {
+            "ability": "laravel-hashids.manager.config-name",
+            "ports": [
+                "rust"
+            ],
+            "php": "Laravel Manager's protected `getConfigName()` returns `hashids`, the key its connections are read from.",
+            "port": "The section type `HashidsConfig` is the key.",
+            "reason": "A typed section has no name to pass around."
+        },
+        {
+            "ability": "laravel-hashids.provider.boot",
+            "ports": [
+                "rust",
+                "go"
+            ],
+            "php": "`boot()` calls `setupConfig()`: it publishes `config/hashids.php` and merges it into the `hashids` config. Connections are built on first use, so a bad one throws then.",
+            "port": "Rust: `boot` builds every connection, so a bad one, or a default that isn't configured, stops the application before it serves a request. Go: there is no boot step. Register reads the environment, runs the functions given to laravelhashids.New and builds the manager.",
+            "reason": "There are no config files to publish or merge, and a configuration mistake should stop the application, not the first request that meets it."
+        },
+        {
+            "ability": "laravel-hashids.provider.factory",
+            "ports": [
+                "rust"
+            ],
+            "php": "`register()` binds a singleton `hashids.factory` with its class alias.",
+            "port": "The provider registers the manager and the default connection. `Options::build` needs no registration.",
+            "reason": "The factory has no state, so there is nothing to register."
+        },
+        {
+            "ability": "laravel-hashids.provider.provides",
+            "ports": [
+                "rust"
+            ],
+            "php": "The provider declares `provides()`, which lists `hashids`, `hashids.factory` and `hashids.connection`. It isn't a deferred provider: it doesn't implement `DeferrableProvider`.",
+            "port": "There is no `provides()`, and the provider isn't deferred either: its two singletons are built the first time they're resolved.",
+            "reason": "Laravel for Rust has no deferred providers, and a list of its bindings has no use."
+        },
+        {
+            "ability": "laravel-hashids.provider.discovery",
+            "ports": [
+                "rust"
+            ],
+            "php": "Composer's `extra.laravel` names the provider for auto-discovery, and the `Hashids` alias for the facade.",
+            "port": "The application adds `HashidsServiceProvider` itself, and imports the crate's functions.",
+            "reason": "There is no package discovery and no global class alias in Rust."
+        },
+        {
+            "ability": "laravel-hashids.facade.manager-methods",
+            "ports": [
+                "rust"
+            ],
+            "php": "The facade forwards every public method of the manager: `getDefaultConnection`, `setDefaultConnection`, `getConnections`, `reconnect` and `getFactory`.",
+            "port": "The facade functions encode, decode and pick a connection. The manager's own methods are reached with `Inject<HashidsManager>`.",
+            "reason": "The forwarded methods exist for lazy building and runtime changes, which the manager doesn't do."
+        },
+        {
+            "ability": "laravel-hashids.facade.alias",
+            "ports": [
+                "rust"
+            ],
+            "php": "The root alias `Hashids` calls the facade: `Hashids::encode(1)`.",
+            "port": "`use laravel_rust_hashids as hashids;` gives `hashids::encode_one(1)`.",
+            "reason": "Rust has no global alias. A module import is the same shortcut."
         },
         {
             "ability": "laravel-hashids.manager.make-connection",
@@ -263,36 +409,6 @@
             "reason": "See laravel-hashids.manager.extend."
         },
         {
-            "ability": "laravel-hashids.manager.default-set",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "setDefaultConnection($name) writes the default into the config repository at runtime.",
-            "port": "The default connection is fixed at boot, by HASHIDS_CONNECTION or the config section.",
-            "reason": "The framework's config is final after boot, and a default that changes between requests is a race."
-        },
-        {
-            "ability": "laravel-hashids.manager.extend",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "extend($name, $resolver) registers a closure that builds a connection, under a name or as a driver.",
-            "port": "Not available. Another encoder is registered as the application's own service.",
-            "reason": "A hashids connection has one implementation, and a closure that receives a config array has no typed equivalent."
-        },
-        {
-            "ability": "laravel-hashids.manager.connections",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "getConnections() returns the instances built so far: empty until a connection is asked for.",
-            "port": "Every configured connection is built at boot and listed.",
-            "reason": "A mistake in any connection should stop the application, not wait for the first request that uses it."
-        },
-        {
             "ability": "laravel-hashids.manager.config",
             "ports": [
                 "rust",
@@ -303,74 +419,13 @@
             "reason": "The manager doesn't keep a second handle to the configuration."
         },
         {
-            "ability": "laravel-hashids.manager.factory",
+            "ability": "laravel-hashids.provider.connection",
             "ports": [
-                "rust",
-                "go"
+                "rust"
             ],
-            "php": "getFactory() returns the HashidsFactory the manager builds with.",
-            "port": "Options::build() is the factory: it applies PHP's defaults and builds the connection.",
-            "reason": "A factory object with one method is a function."
-        },
-        {
-            "ability": "laravel-hashids.manager.config-name",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "getConfigName() is 'hashids', the key the manager reads in the config repository.",
-            "port": "The section's type name takes the key's place.",
-            "reason": "Laravel for Rust finds configuration by type."
-        },
-        {
-            "ability": "laravel-hashids.provider.factory",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "registerFactory() binds `hashids.factory` as a singleton, with the HashidsFactory class as an alias.",
-            "port": "No factory is registered in the container.",
-            "reason": "See laravel-hashids.manager.factory."
-        },
-        {
-            "ability": "laravel-hashids.provider.provides",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "provides() lets Laravel load the provider lazily.",
-            "port": "No deferred providers.",
-            "reason": "Registration is explicit and has nothing to defer."
-        },
-        {
-            "ability": "laravel-hashids.provider.discovery",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "Composer's extra.laravel.providers registers the provider automatically.",
-            "port": "Add HashidsServiceProvider to the application's providers.",
-            "reason": "Laravel for Rust has no package discovery."
-        },
-        {
-            "ability": "laravel-hashids.facade.manager-methods",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "The facade forwards every public method of the manager: getDefaultConnection(), setDefaultConnection(), getConnections() and the rest.",
-            "port": "default_connection() covers the documented Hashids::connection() call. The other manager methods aren't facade functions.",
-            "reason": "Most of them change state the port keeps fixed; the manager itself is injectable for the rest."
-        },
-        {
-            "ability": "laravel-hashids.facade.alias",
-            "ports": [
-                "rust",
-                "go"
-            ],
-            "php": "Composer's extra.laravel.aliases registers `Hashids` as an alias of the facade.",
-            "port": "The functions live at the crate's root: `use laravel_rust_hashids as hashids;` names them.",
-            "reason": "Rust has no runtime aliases."
+            "php": "`hashids.connection` is a binding, not a singleton. Every resolve asks the manager for `connection()`, so it follows a reconnect or a changed default, and it's the manager's cached instance by identity.",
+            "port": "`Hashids` is a singleton: a copy of the default connection as it was at boot, with the same settings and hashes.",
+            "reason": "The default doesn't change at runtime here, so one copy is enough, and a handler can own it."
         }
     ]
 }

@@ -435,8 +435,9 @@ func (c *Codec) EncodeHex(hex string) (string, error) {
 }
 
 // DecodeHex decodes a hash from EncodeHex into lowercase hexadecimal: PHP's decodeHex($hash).
-// Unlike PHP it accepts only a hash that EncodeHex produced. Anything else matches
-// ErrInvalidHash; PHP returns a damaged string, or throws.
+// Unlike PHP it accepts a string only when EncodeHex would give it back for the hex it returns,
+// so the marker digit PHP drops is checked. Anything else matches ErrInvalidHash; PHP returns a
+// damaged string, or throws.
 func (c *Codec) DecodeHex(hash string) (string, error) {
 	if !c.ready() {
 		return "", ErrInvalidOption

@@ -36,16 +36,37 @@ var coveredElsewhere = map[string]string{
 }
 
 // listedButCovered are abilities differences.json lists for the Go port although Go covers them.
-// The entry describes the Rust port's config section.
-var listedButCovered = map[string]bool{
-	"laravel-hashids.manager.connection-config": true,
-}
+// None today: the entry that described the Rust port's config section belongs to a divergence
+// here now.
+var listedButCovered = map[string]bool{}
 
 // pendingEntries are abilities that differ in Go but that differences.json doesn't list for the
-// Go port yet. The fixtures' owner writes that file; remove each ability here once it has.
+// Go port. That file belongs to the fixtures' owner and describes the Rust port; it names Go for
+// the differences the two ports share and not for these, which are Go's alone or worded for Rust.
+// Each has its reason in parity.toml and its line in the README's Differences from PHP. Remove
+// an ability here once the owner lists it.
 var pendingEntries = map[string]bool{
-	"laravel-hashids.provider.boot":             true,
-	"laravel-hashids.manager.create-connection": true,
+	"laravel-hashids.config.connection.driver":       true,
+	"laravel-hashids.config.connections.alternative": true,
+	"laravel-hashids.config.merge":                   true,
+	"laravel-hashids.config.publish":                 true,
+	"laravel-hashids.facade.alias":                   true,
+	"laravel-hashids.facade.manager-methods":         true,
+	"laravel-hashids.manager.config-name":            true,
+	"laravel-hashids.manager.connection-config":      true,
+	"laravel-hashids.manager.connection.falsy-name":  true,
+	"laravel-hashids.manager.connections":            true,
+	"laravel-hashids.manager.default-set":            true,
+	"laravel-hashids.manager.disconnect":             true,
+	"laravel-hashids.manager.extend":                 true,
+	"laravel-hashids.manager.factory":                true,
+	"laravel-hashids.manager.named-config":           true,
+	"laravel-hashids.manager.reconnect":              true,
+	"laravel-hashids.provider.connection":            true,
+	"laravel-hashids.provider.discovery":             true,
+	"laravel-hashids.provider.factory":               true,
+	"laravel-hashids.provider.manager":               true,
+	"laravel-hashids.provider.provides":              true,
 }
 
 type fixtureCase struct {

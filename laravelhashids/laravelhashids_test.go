@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -254,5 +255,28 @@ func TestFromHandsOutACopy(t *testing.T) {
 	}
 	if m := laravelhashids.From(ctx); m.DefaultName() != "main" || m.Config().Connections["main"].Salt != "My Project" {
 		t.Errorf("From gives a manager configured as %v", m.Config())
+	}
+}
+
+// From gives a copy of the installed manager, not a manager rebuilt from its settings: every
+// copy shares the installed connections, where a rebuilt manager has its own.
+func TestFromCopiesTheInstalledManager(t *testing.T) {
+	_, ctx := start(t, nil)
+	codecs := func(m *hashids.Manager) uintptr {
+		return reflect.ValueOf(m).Elem().FieldByName("codecs").Pointer()
+	}
+	first, second := laravelhashids.From(ctx), laravelhashids.From(ctx)
+	if codecs(first) == 0 || codecs(first) != codecs(second) {
+		t.Error("two calls of From don't share the installed connections")
+	}
+	if first == second {
+		t.Error("From hands out the installed manager itself")
+	}
+	rebuilt, err := hashids.NewManager(first.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if codecs(first) == codecs(rebuilt) {
+		t.Error("a manager rebuilt from the settings shares the connections, so the test can't tell a copy from a rebuild")
 	}
 }

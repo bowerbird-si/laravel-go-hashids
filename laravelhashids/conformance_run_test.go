@@ -32,6 +32,7 @@ const (
 	reasonHexMarker     = "hashids.decode.hex.no-marker"
 	reasonEmptyAlphabet = "go:empty-alphabet"
 	reasonManager       = "laravel-hashids.provider.manager"
+	reasonConnection    = "laravel-hashids.provider.connection"
 	reasonRegister      = "laravel-hashids.provider.register"
 	reasonNone          = ""
 )
@@ -61,9 +62,14 @@ func (b *bridge) difference(reason, detail string) outcome {
 	return outcome{kind: different, reason: reason, detail: detail}
 }
 
-// allowed reports whether differences.json documents the reason Go differs in this step.
+// allowed reports whether a step's difference is documented: by differences.json, or, for a
+// difference the fixtures' owner doesn't list for Go, by pendingEntries with its reason in
+// parity.toml.
 func (b *bridge) allowed(reason string) bool {
-	return reason == reasonEmptyAlphabet || (reason != reasonNone && b.differences[reason])
+	if reason == reasonNone {
+		return false
+	}
+	return reason == reasonEmptyAlphabet || b.differences[reason] || pendingEntries[reason]
 }
 
 // startCause names the ability that documents a connection Go refuses to build.
@@ -722,15 +728,17 @@ func (b *bridge) compareHex(s fixtureStep, hash string, call func() (string, err
 }
 
 // providerResolve covers the container bindings: `hashids` is the manager, and
-// `hashids.connection` the default connection. The factory has no Go binding, and neither has
-// the class name PHP resolves through an alias of `hashids`: Go has the one function From.
+// `hashids.connection` the default connection. The factory has no Go binding, and neither have
+// the class names PHP resolves through aliases: Go has the one function From for the manager and
+// the one function Connection for the default connection.
 func (b *bridge) providerResolve(s fixtureStep) outcome {
 	switch name := s.Args[0].(string); name {
 	case "hashids", `Vinkla\Hashids\HashidsManager`:
 		// Each resolution takes its own copy, as From gives one: a later `same` step then
-		// compares two copies, not one pointer the runner handed out twice.
+		// compares two copies, not one pointer the runner handed out twice. The copy shares the
+		// installed connections, which a manager rebuilt from the settings would not.
 		facade := laravelhashids.From(b.ctx)
-		if !reflect.DeepEqual(facade, b.manager) {
+		if !reflect.DeepEqual(facade, b.manager) || !sharesCodecs(facade, b.manager) {
 			return b.difference(reasonNone, "From doesn't answer the application's manager")
 		}
 		if name != "hashids" {
@@ -742,13 +750,27 @@ func (b *bridge) providerResolve(s fixtureStep) outcome {
 		// steps after this one have a handle; the step itself compares nothing.
 		return outcome{uncompared: true, reason: reasonRegister, value: b.register(s, theFactory{})}
 	case "hashids.connection", `Hashids\Hashids`:
+		// Through the manager the runner holds, because a setDefaultConnection step before this
+		// one changed the default that PHP's binding follows.
 		c, err := b.connection("")
 		if err != nil {
 			return b.refused(s, err)
 		}
+		if name != "hashids.connection" {
+			return outcome{uncompared: true, reason: reasonConnection, value: b.register(s, c)}
+		}
 		return b.handleResult(s, c, nil)
 	}
 	return unsupported("provider_resolve of " + s.Args[0].(string))
+}
+
+// sharesCodecs reports whether two managers hold the same connections, as a copy of a manager
+// does and a manager rebuilt from its settings doesn't.
+func sharesCodecs(a, b *hashids.Manager) bool {
+	codecs := func(m *hashids.Manager) uintptr {
+		return reflect.ValueOf(m).Elem().FieldByName("codecs").Pointer()
+	}
+	return codecs(a) != 0 && codecs(a) == codecs(b)
 }
 
 // factoryMake is HashidsFactory::make, which New is.

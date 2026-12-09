@@ -1,7 +1,7 @@
 # laravel-go-hashids
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-hashids/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-hashids/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20328%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-hashids/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-hashids/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20332%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Go port of [`vinkla/hashids`](https://github.com/vinkla/laravel-hashids): turn ids into short strings such
@@ -91,7 +91,7 @@ Follows [vinkla/hashids](https://github.com/vinkla/laravel-hashids) 14.0.0 (comm
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 82 | 45 | 37 | 0 | 328 | 2026-12-06 |
+| full | 83 | 42 | 41 | 0 | 332 | 2026-12-06 |
 
 Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -114,9 +114,10 @@ to its Go equivalent.
 - Invalid input is an error where PHP returns `''` or `[]`: no numbers (`ErrNoNumbers`), a negative number
   (`ErrInvalidNumber`), a string that isn't hexadecimal (`ErrInvalidHex`), a hash that isn't valid
   (`ErrInvalidHash`). A valid hash holding a number too large for the requested type is `ErrOutOfRange`.
-- `DecodeHex` accepts only a hash that `EncodeHex` produced. PHP drops each number's first hex digit
-  without checking that it was the marker, so it returns a damaged string for other hashes (`f` for the
-  hash of 47), and throws `TypeError` for a number above `PHP_INT_MAX`.
+- `DecodeHex` accepts a string only when `EncodeHex` gives it back for the hex it returns, so the marker
+  digit is checked. PHP drops each number's first hex digit without checking that it was the marker, so
+  it returns a damaged string for other hashes (`f` for the hash of 47), and throws `TypeError` for a
+  number above `PHP_INT_MAX`.
 
 ### Decoding untrusted input
 
@@ -172,6 +173,9 @@ to its Go equivalent.
 - The package functions cover `encode`, `decode`, `encodeHex`, `decodeHex` and `connection`; the other
   manager methods are reached through `From(ctx)`. There is no facade alias (import the package under any
   name) and no deferred provider (`provides()`).
+- There is no container, so there are no aliases: `From(ctx)` is the one way to the application's
+  manager and `Connection(ctx, "")` to its default connection. PHP also resolves the class names
+  `HashidsManager`, `Hashids` and `HashidsFactory`.
 - An empty alphabet selects the default alphabet, so a zero `Config` is the default connection. PHP's
   constructor throws for an empty alphabet.
 
@@ -214,7 +218,7 @@ The `hashids` package imports only the standard library; `laravelhashids` adds L
 tested on 64-bit platforms; `hashids` also builds and passes its tests on 32-bit platforms.
 
 <!-- kit:counts -->
-59 tests · 328 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+60 tests · 332 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

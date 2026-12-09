@@ -66,6 +66,7 @@ var listedButCovered = map[string]bool{
 // The README lists each under Differences from PHP.
 var pendingEntries = map[string]bool{
 	"hashids.multi-byte-split": true,
+	"hashids.max-hash-bytes":   true,
 }
 
 // trimCharacters are the characters PHP's decode() removes from both ends of a hash.
@@ -78,6 +79,7 @@ const (
 	reasonHexMarker  = "hashids.decode.hex.no-marker"
 	reasonLineFeed   = "hashids.construct.salt.line-feed"
 	reasonHashTooBig = "hashids.decode.hex.big-typeerror"
+	reasonMaxBytes   = "hashids.max-hash-bytes"
 )
 
 type tally struct {
@@ -283,7 +285,7 @@ func (r *run) allowed(reason string) bool {
 	if reason == reasonConfig {
 		return goOnlyCases[r.c.ID] != ""
 	}
-	return r.differences[reason]
+	return r.differences[reason] || pendingEntries[reason]
 }
 
 // configReason names the ability differences.json documents a rejected Config under.
@@ -426,6 +428,7 @@ func (r *run) inspect(s fixtureStep) outcome {
 		Seps          string `json:"seps"`
 		Guards        string `json:"guards"`
 		Interface     *bool  `json:"interface"`
+		ShuffleCache  *int   `json:"shuffle_cache_size"`
 	}
 	decodeJSON(r.t, s.PHP.OK, &want)
 	got := c.Config()
@@ -443,7 +446,12 @@ func (r *run) inspect(s fixtureStep) outcome {
 		field, php, ours = "salt", want.Salt, got.Salt
 	}
 	if field == "" {
-		if want.Interface != nil {
+		switch {
+		case want.ShuffleCache != nil:
+			// The size of PHP's shuffle cache has no counterpart: Go keeps no cache. The other
+			// fields were compared above, so only a case about the cache counts as not compared.
+			return outcome{uncompared: true, reason: "hashids.shuffle.cache"}
+		case want.Interface != nil:
 			// Whether the instance implements HashidsInterface isn't compared: Go has no such
 			// type, and example_test.go runs the four methods on a *Codec. The other fields
 			// were compared above, so only a case about the interface counts as not compared.
