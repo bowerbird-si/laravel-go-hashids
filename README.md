@@ -1,7 +1,7 @@
 # laravel-go-hashids
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-hashids/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-hashids/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20332%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-hashids/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-hashids/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-hashids/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20332%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Go port of [`vinkla/hashids`](https://github.com/vinkla/laravel-hashids): turn ids into short strings such
@@ -93,7 +93,7 @@ Follows [vinkla/hashids](https://github.com/vinkla/laravel-hashids) 14.0.0 (comm
 | --- | --- | --- | --- | --- | --- | --- |
 | full | 83 | 42 | 41 | 0 | 332 | 2026-12-06 |
 
-Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
+Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-hashids/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
 
 The fixtures are hashes, decoded values and errors that the pinned PHP environment produces with
@@ -218,7 +218,7 @@ The `hashids` package imports only the standard library; `laravelhashids` adds L
 tested on 64-bit platforms; `hashids` also builds and passes its tests on 32-bit platforms.
 
 <!-- kit:counts -->
-60 tests · 332 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+61 tests · 332 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

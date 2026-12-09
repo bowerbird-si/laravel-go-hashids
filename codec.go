@@ -123,9 +123,8 @@ func encodeBig(c *Codec, numbers []*big.Int) (string, error) {
 	budget := c.maxBytes
 	for _, n := range numbers {
 		// The word count comes first: BitLen returns an int, which a number with more bits than
-		// an int can count would overflow on a 32-bit platform. A big.Word holds IntSize/8 bytes,
-		// so it is at least that many digits; one word more than the budget holds is past it.
-		if len(n.Bits()) > budget/(strconv.IntSize/8)+1 {
+		// an int can count would overflow on a 32-bit platform.
+		if wordsTooMany(len(n.Bits()), budget, strconv.IntSize/8) {
 			return "", ErrTooLong
 		}
 		cost := 2
@@ -474,4 +473,12 @@ func hexDigit(ch byte) int {
 		return int(ch-'A') + 10
 	}
 	return -1
+}
+
+// wordsTooMany reports whether a number of the given word count needs more digits than the byte
+// budget holds. A big.Word is wordBytes bytes, so it is at least that many digits: one word more
+// than the budget holds is past it. The word count is checked before BitLen, whose int a number
+// with more bits than an int can count would overflow on a 32-bit platform.
+func wordsTooMany(words, budget, wordBytes int) bool {
+	return words > budget/wordBytes+1
 }

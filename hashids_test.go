@@ -547,3 +547,21 @@ func TestDigitStringsAreParsedAsDecimal(t *testing.T) {
 		}
 	}
 }
+
+// The guard before BitLen counts the bytes of a native word: eight on a 64-bit platform and four
+// on a 32-bit one, where the same number takes twice the words. A guard that assumed eight
+// refused valid hashes on 386. Checked with every width, so the test needs no 386 host.
+func TestWordCountGuard(t *testing.T) {
+	// The longest number the ASCII alphabet encodes to 4096 bytes: 4094 digits of at most 7 bits.
+	words := (4094*7 + 63) / 64
+	for _, wordBytes := range []int{8, 4, 2} {
+		if wordsTooMany(words, 4096, wordBytes) {
+			t.Errorf("with %d-byte words, %d words are refused for a budget of 4096", wordBytes, words)
+		}
+		for _, past := range []int{4096/wordBytes + 2, 4096/wordBytes + 3} {
+			if !wordsTooMany(past, 4096, wordBytes) {
+				t.Errorf("with %d-byte words, %d words are accepted for a budget of 4096", wordBytes, past)
+			}
+		}
+	}
+}
