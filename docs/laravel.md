@@ -4,6 +4,8 @@ The `laravelhashids` package installs hashids connections in a Laravel for Go ap
 
 ## Install the package
 
+The Laravel integration requires `go.laravel.com` v0.3.0.
+
 ```go
 import (
 	"github.com/bowerbird-si/laravel-go-hashids/laravelhashids"
