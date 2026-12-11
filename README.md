@@ -211,7 +211,7 @@ The guide has the details:
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-hashids` | `go.laravel.com` v0.2.0 | v0.2.0 | v0.2.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-hashids` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 The `hashids` package imports only the standard library; `laravelhashids` adds Laravel for Go. Both are
