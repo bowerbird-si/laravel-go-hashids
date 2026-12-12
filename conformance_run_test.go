@@ -71,7 +71,7 @@ func sameNumbers(got, want []*big.Int) bool {
 }
 
 // compareString compares Go's hash with PHP's. PHP's "" for input it can't encode is Go's error.
-func (r *run) compareString(s fixtureStep, got string, err error) outcome {
+func (r *run) compareString(s fixtureStep, got string, err error, maxBytes int) outcome {
 	if s.PHP.Throws != nil {
 		if err != nil {
 			return outcome{}
@@ -79,10 +79,13 @@ func (r *run) compareString(s fixtureStep, got string, err error) outcome {
 		return r.difference("PHP throws, Go answers " + got)
 	}
 	want := phpString(r.t, s.PHP)
+	if errors.Is(err, ErrTooLong) && len(want) <= maxBytes {
+		r.t.Fatalf("ErrTooLong at %d bytes within the %d-byte limit", len(want), maxBytes)
+	}
 	switch {
 	case want == "" && err != nil:
 		return outcome{} // PHP's empty answer is Go's typed error.
-	case err != nil && errors.Is(err, ErrTooLong):
+	case errors.Is(err, ErrTooLong) && len(want) > maxBytes:
 		return outcome{kind: different, reason: reasonMaxBytes, detail: "PHP puts no limit on a hash's length; Go's is Config.MaxBytes"}
 	case err != nil:
 		return r.difference("PHP gives a hash, Go rejects the input: " + err.Error())
@@ -116,7 +119,7 @@ func (r *run) encode(s fixtureStep) outcome {
 		}
 	}
 	got, err := c.EncodeBig(values...)
-	out := r.compareString(s, got, err)
+	out := r.compareString(s, got, err, c.Config().MaxBytes)
 	if out.kind == different && leadingZero(s.Args) {
 		// Go reads a digit string as a decimal. With GMP, PHP reads a leading zero as an octal
 		// number and rejects "08": differences.json lists that under hashids.encode.numeric-string.
@@ -223,6 +226,9 @@ func (r *run) decode(s fixtureStep) outcome {
 		return unsupportedStep("decode")
 	}
 	got, err := c.DecodeBig(hash)
+	if errors.Is(err, ErrTooLong) && len(hash) <= c.Config().MaxBytes {
+		r.t.Fatalf("ErrTooLong at %d bytes within the %d-byte limit", len(hash), c.Config().MaxBytes)
+	}
 	if s.PHP.Throws != nil {
 		if err != nil {
 			return outcome{}
@@ -236,7 +242,7 @@ func (r *run) decode(s fixtureStep) outcome {
 		return outcome{} // PHP's empty array is Go's typed error.
 	case err != nil && trimmed:
 		return outcome{kind: different, reason: reasonTrim, detail: "PHP trims the hash and decodes it; Go rejects it"}
-	case err != nil && errors.Is(err, ErrTooLong):
+	case errors.Is(err, ErrTooLong) && len(hash) > c.Config().MaxBytes:
 		return outcome{kind: different, reason: reasonMaxBytes, detail: "PHP reads a hash of any length; Go's limit is Config.MaxBytes"}
 	case err != nil:
 		return r.difference("PHP decodes a hash Go rejects: " + err.Error())
@@ -255,7 +261,7 @@ func (r *run) encodeHex(s fixtureStep) outcome {
 		return unsupportedStep("encode_hex")
 	}
 	got, err := c.EncodeHex(in)
-	return r.compareString(s, got, err)
+	return r.compareString(s, got, err, c.Config().MaxBytes)
 }
 
 func (r *run) decodeHex(s fixtureStep) outcome {
@@ -265,6 +271,9 @@ func (r *run) decodeHex(s fixtureStep) outcome {
 		return unsupportedStep("decode_hex")
 	}
 	got, err := c.DecodeHex(hash)
+	if errors.Is(err, ErrTooLong) && len(hash) <= c.Config().MaxBytes {
+		r.t.Fatalf("ErrTooLong at %d bytes within the %d-byte limit", len(hash), c.Config().MaxBytes)
+	}
 	if s.PHP.Throws != nil {
 		if err != nil {
 			return outcome{} // PHP throws, Go rejects the hash.
@@ -273,6 +282,8 @@ func (r *run) decodeHex(s fixtureStep) outcome {
 	}
 	want := phpString(r.t, s.PHP)
 	switch {
+	case errors.Is(err, ErrTooLong) && len(hash) > c.Config().MaxBytes:
+		return outcome{kind: different, reason: reasonMaxBytes, detail: "PHP reads a hash of any length; Go uses Config.MaxBytes"}
 	case err == nil && got == want:
 		return outcome{value: got}
 	case err == nil:

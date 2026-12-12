@@ -26,12 +26,12 @@ request that carries a hash.
 | Numbers that overflow the caller's type | `ErrOutOfRange` (with `ErrInvalidHash`), only for an otherwise valid hash; `DecodeUint64` and `DecodeBig` for larger numbers | `TestEncodeUint64Vectors`, `TestSeparatorAboveMaxInt64`, `FuzzRoundTrip` |
 | Settings that make the codec misbehave | `New` rejects invalid UTF-8, a line feed in the salt, whitespace or control characters in the alphabet, and out-of-range lengths, once at startup | `TestNewRejectsInvalidConfig` |
 
-Measured on one machine (AMD Ryzen 5 3600, Go 1.27): encoding one number takes about 0.8 µs and decoding
-about 2 µs (`go test -run '^$' -bench . -benchmem`). Two shapes made a decoder do the most when they were
-measured, and `TestDecodeWorkIsBounded` runs both through `DecodeBig` and `DecodeID` at both limits,
-counting CPU time: one long number, whose digits are converted one by one, and as many numbers as fit,
-each with its own alphabet shuffle. Observed: about 2 ms and 4 ms with the default `MaxBytes` of 4096,
-and about 30 ms and 25 ms with 16384, whether the hash is valid or has a changed digit. The work of a long
+Re-measured on an AMD Ryzen 5 3600 with Go 1.27.5 using
+`go test -p 4 -run '^TestDecodeWorkIsBounded$' -v -count=5 .`. The two shapes measured here are an
+ASCII hash holding one long number and a valid three-byte-alphabet hash holding as many numbers as
+fit. Across `DecodeBig` and `DecodeID`, median CPU time at 4096 bytes was 1.7–2.3 ms for the long
+number (valid or damaged) and 3.6 ms for the many-number hash. At 16384 bytes the medians were
+17–24 ms and about 15 ms, respectively. The work of a long
 number grows with the square of its length. The test fails above 1 s of CPU time for `DecodeBig` and
 2 s for `DecodeID`, so it catches a new step in the algorithm's growth rather than a slow or busy runner.
 

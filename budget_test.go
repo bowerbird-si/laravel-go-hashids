@@ -124,7 +124,7 @@ func BenchmarkEncode(b *testing.B) {
 	}
 }
 
-func BenchmarkDecode(b *testing.B) {
+func BenchmarkDecodeID(b *testing.B) {
 	c, _ := New(Config{Salt: "this is my salt", MinLength: 8})
 	hash, _ := c.Encode(4815162342)
 	b.ReportAllocs()
@@ -158,6 +158,20 @@ func BenchmarkDecodeManyNumbers(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				c.DecodeBig(hash)
+			}
+		})
+	}
+}
+
+func BenchmarkBigDigits(b *testing.B) {
+	for _, digits := range []int{8, DefaultMaxBytes - 1, MaxMaxBytes - 1} {
+		b.Run(strconv.Itoa(digits), func(b *testing.B) {
+			base := big.NewInt(44)
+			value := new(big.Int).Exp(base, big.NewInt(int64(digits-1)), nil)
+			out := make([]int32, 0, digits)
+			b.ReportAllocs()
+			for b.Loop() {
+				out = bigDigits(value, base, out)
 			}
 		})
 	}

@@ -35,10 +35,12 @@ written for it:
   with the tests.
 - **The work is bounded.** A hash longer than `Config.MaxBytes` (4096 bytes by default, at most 16384) is
   rejected before anything else. The alphabet has at most 256 characters and `MinLength` is at most 1024.
-  When `TestDecodeWorkIsBounded` was last measured, on an AMD Ryzen 5 3600, a short hash decoded in about
-  2 µs, and two shapes took the most CPU time: one long number, and as many numbers as fit, each with its
-  own alphabet shuffle. About 2 ms and 4 ms with the default limit; about 30 ms and 25 ms with `MaxBytes`
-  at 16384. The test fails above 1 s of CPU time for `DecodeBig` and 2 s for `DecodeID`, so it catches a
+  Re-measured on an AMD Ryzen 5 3600 with Go 1.27.5 using
+  `go test -p 4 -run '^TestDecodeWorkIsBounded$' -v -count=5 .`. The two shapes measured here are an
+  ASCII hash holding one long number and a valid three-byte-alphabet hash holding as many numbers as
+  fit. Across `DecodeBig` and `DecodeID`, median CPU time at 4096 bytes was 1.7–2.3 ms for the long
+  number (valid or damaged) and 3.6 ms for the many-number hash. At 16384 bytes the medians were
+  17–24 ms and about 15 ms, respectively. The test fails above 1 s of CPU time for `DecodeBig` and 2 s for `DecodeID`, so it catches a
   new step in the algorithm's growth, not a slower machine.
 - **Errors are typed and don't echo the input.** A codec built by `New` answers every hash it rejects
   with an error that matches `hashids.ErrInvalidHash`, so a handler can answer every bad hash the same way,

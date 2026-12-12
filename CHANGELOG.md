@@ -6,6 +6,18 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-12
+
+### Fixed
+
+- Reduce allocations when converting large numbers to hash digits and when decoding a single ID.
+- Enforce each codec's byte limit in the core and Laravel parity runners. Check the word-count
+  guard at the boundary for each word width.
+
+### Changed
+
+- Refresh the decoder CPU measurements and upgrade the package kit to v0.3.20.
+
 ## [0.2.0] - 2026-12-11
 
 Requires go.laravel.com v0.3.0 (was v0.2.0).

@@ -28,6 +28,7 @@ const (
 	reasonLineFeed      = "hashids.construct.salt.line-feed"
 	reasonWhitespace    = "hashids.construct.alphabet.whitespace-control"
 	reasonAlphabetSize  = "hashids.construct.alphabet.max-length"
+	reasonMaxBytes      = "hashids.max-hash-bytes"
 	reasonTrim          = "hashids.decode.trim"
 	reasonHexMarker     = "hashids.decode.hex.no-marker"
 	reasonEmptyAlphabet = "go:empty-alphabet"
@@ -451,7 +452,7 @@ func (b *bridge) encode(s fixtureStep) outcome {
 	if kind != "" {
 		return outcome{kind: unmatched, detail: "encode of " + kind + " input"}
 	}
-	return b.compareString(s, func() (string, error) { return c.EncodeBig(values...) })
+	return b.compareString(s, c.Config().MaxBytes, func() (string, error) { return c.EncodeBig(values...) })
 }
 
 func (b *bridge) decode(s fixtureStep) outcome {
@@ -460,7 +461,7 @@ func (b *bridge) decode(s fixtureStep) outcome {
 	if err != nil || !ok {
 		return unsupported("decode without an instance")
 	}
-	return b.compareNumbers(s, hash, func() ([]*big.Int, error) { return c.DecodeBig(hash) })
+	return b.compareNumbers(s, hash, c.Config().MaxBytes, func() ([]*big.Int, error) { return c.DecodeBig(hash) })
 }
 
 // call covers manager_call, the manager's forwarded methods, and facade_call, the package's
@@ -497,10 +498,11 @@ func (b *bridge) call(s fixtureStep) outcome {
 		if kind != "" {
 			return outcome{kind: unmatched, detail: "encode of " + kind + " input"}
 		}
-		if _, err := b.connection(""); err != nil {
+		c, err := b.connection("")
+		if err != nil {
 			return b.refused(s, err)
 		}
-		return b.compareString(s, func() (string, error) {
+		return b.compareString(s, c.Config().MaxBytes, func() (string, error) {
 			// PHP has one encode for any size. The Go method compared is the narrowest that holds
 			// every number: the Manager's, or the facade function, or the manager the facade
 			// hands out with From beyond uint64.
@@ -530,12 +532,13 @@ func (b *bridge) call(s fixtureStep) outcome {
 		if !ok {
 			return unsupported("decode")
 		}
-		if _, err := b.connection(""); err != nil {
+		c, err := b.connection("")
+		if err != nil {
 			return b.refused(s, err)
 		}
 		// The width follows PHP's answer: the method that can hold it is the one compared.
 		want := b.phpAnswer(s)
-		return b.compareNumbers(s, hash, func() ([]*big.Int, error) {
+		return b.compareNumbers(s, hash, c.Config().MaxBytes, func() ([]*big.Int, error) {
 			switch width(want) {
 			case widthInt64:
 				if facade {
@@ -560,10 +563,11 @@ func (b *bridge) call(s fixtureStep) outcome {
 			}
 		})
 	case "encodeHex":
-		if _, err := b.connection(""); err != nil {
+		c, err := b.connection("")
+		if err != nil {
 			return b.refused(s, err)
 		}
-		return b.compareString(s, func() (string, error) {
+		return b.compareString(s, c.Config().MaxBytes, func() (string, error) {
 			if facade {
 				return laravelhashids.EncodeHex(b.ctx, args[0].(string))
 			}
@@ -574,10 +578,11 @@ func (b *bridge) call(s fixtureStep) outcome {
 		if !ok {
 			return unsupported("decodeHex")
 		}
-		if _, err := b.connection(""); err != nil {
+		c, err := b.connection("")
+		if err != nil {
 			return b.refused(s, err)
 		}
-		return b.compareHex(s, hash, func() (string, error) {
+		return b.compareHex(s, hash, c.Config().MaxBytes, func() (string, error) {
 			if facade {
 				return laravelhashids.DecodeHex(b.ctx, hash)
 			}
@@ -656,7 +661,7 @@ func sameConnection(a, b *hashids.Codec) bool {
 }
 
 // compareString compares a hash with PHP's. PHP's "" for input it can't encode is Go's error.
-func (b *bridge) compareString(s fixtureStep, call func() (string, error)) outcome {
+func (b *bridge) compareString(s fixtureStep, maxBytes int, call func() (string, error)) outcome {
 	got, err := call()
 	if s.PHP.Throws != nil {
 		if err != nil {
@@ -665,7 +670,12 @@ func (b *bridge) compareString(s fixtureStep, call func() (string, error)) outco
 		return b.difference(reasonNone, "PHP throws, Go answers "+got)
 	}
 	want := phpString(b.t, s.PHP)
+	if errors.Is(err, hashids.ErrTooLong) && len(want) <= maxBytes {
+		b.t.Fatalf("ErrTooLong at %d bytes within the %d-byte limit", len(want), maxBytes)
+	}
 	switch {
+	case errors.Is(err, hashids.ErrTooLong) && len(want) > maxBytes:
+		return b.difference(reasonMaxBytes, "PHP has no hash byte limit; Go uses Config.MaxBytes")
 	case err != nil && want == "":
 		return outcome{}
 	case err != nil:
@@ -677,8 +687,11 @@ func (b *bridge) compareString(s fixtureStep, call func() (string, error)) outco
 }
 
 // compareNumbers compares decoded numbers with PHP's array.
-func (b *bridge) compareNumbers(s fixtureStep, hash string, call func() ([]*big.Int, error)) outcome {
+func (b *bridge) compareNumbers(s fixtureStep, hash string, maxBytes int, call func() ([]*big.Int, error)) outcome {
 	got, err := call()
+	if errors.Is(err, hashids.ErrTooLong) && len(hash) <= maxBytes {
+		b.t.Fatalf("ErrTooLong at %d bytes within the %d-byte limit", len(hash), maxBytes)
+	}
 	if s.PHP.Throws != nil {
 		if err != nil {
 			return outcome{}
@@ -687,6 +700,8 @@ func (b *bridge) compareNumbers(s fixtureStep, hash string, call func() ([]*big.
 	}
 	want := phpNumbers(b.t, s.PHP.OK)
 	switch {
+	case errors.Is(err, hashids.ErrTooLong) && len(hash) > maxBytes:
+		return b.difference(reasonMaxBytes, "PHP has no hash byte limit; Go uses Config.MaxBytes")
 	case err != nil && len(want) == 0:
 		return outcome{} // PHP's empty array is Go's typed error.
 	case err != nil && strings.Trim(hash, trimCharacters) != hash:
@@ -702,8 +717,11 @@ func (b *bridge) compareNumbers(s fixtureStep, hash string, call func() ([]*big.
 // compareHex compares decodeHex's answer. PHP drops each number's first hex digit without
 // checking it was the marker encodeHex wrote, so its answer for another hash proves nothing:
 // only when EncodeHex gives the hash for that answer did Go have to decode it.
-func (b *bridge) compareHex(s fixtureStep, hash string, call func() (string, error), encode func(string) (string, error)) outcome {
+func (b *bridge) compareHex(s fixtureStep, hash string, maxBytes int, call func() (string, error), encode func(string) (string, error)) outcome {
 	got, err := call()
+	if errors.Is(err, hashids.ErrTooLong) && len(hash) <= maxBytes {
+		b.t.Fatalf("ErrTooLong at %d bytes within the %d-byte limit", len(hash), maxBytes)
+	}
 	if s.PHP.Throws != nil {
 		if err != nil {
 			return outcome{}
@@ -712,6 +730,8 @@ func (b *bridge) compareHex(s fixtureStep, hash string, call func() (string, err
 	}
 	want := phpString(b.t, s.PHP)
 	switch {
+	case errors.Is(err, hashids.ErrTooLong) && len(hash) > maxBytes:
+		return b.difference(reasonMaxBytes, "PHP has no hash byte limit; Go uses Config.MaxBytes")
 	case err == nil && got == want:
 		return outcome{value: got}
 	case err == nil:

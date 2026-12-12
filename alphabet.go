@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 	"math/bits"
+	"strconv"
 )
 
 // shuffled is PHP's protected shuffle($alphabet, $salt): a Fisher-Yates pass that the salt
@@ -60,13 +61,17 @@ func bigDigits(value, base *big.Int, out []int32) []int32 {
 	if value.Sign() == 0 {
 		return append(out, 0)
 	}
-	// value.Bytes() is big-endian and as short as the number allows: its last byte is the least
-	// significant, so it starts limb 0.
-	data := value.Bytes()
-	limbs := make([]uint64, (value.BitLen()+63)/64)
-	for i, x := range data {
-		least := len(data) - 1 - i
-		limbs[least/8] |= uint64(x) << (8 * (least % 8))
+	// Copy the native words into 64-bit limbs without making a second copy as bytes.
+	var small [1]uint64
+	words := value.Bits()
+	wordCount := 64 / strconv.IntSize
+	count := (len(words) + wordCount - 1) / wordCount
+	limbs := small[:]
+	if count > len(small) {
+		limbs = make([]uint64, count)
+	}
+	for i, word := range words {
+		limbs[i/wordCount] |= uint64(word) << ((i % wordCount) * strconv.IntSize)
 	}
 	// The largest power of base below 2^64: k digits per pass over the limbs.
 	divisor, k := b, 1

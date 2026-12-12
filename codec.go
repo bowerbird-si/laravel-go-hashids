@@ -224,16 +224,23 @@ func (c *Codec) Decode(hash string) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i, v := range values {
-		if v > 1<<63-1 {
-			return nil, outOfRange(i)
-		}
+	if err := signedRange(values); err != nil {
+		return nil, err
 	}
 	numbers := make([]int64, len(values))
 	for i, v := range values {
 		numbers[i] = int64(v)
 	}
 	return numbers, nil
+}
+
+func signedRange(values []uint64) error {
+	for i, v := range values {
+		if v > 1<<63-1 {
+			return outOfRange(i)
+		}
+	}
+	return nil
 }
 
 // DecodeUint64 is Decode for numbers up to math.MaxUint64.
@@ -343,14 +350,17 @@ func (c *Codec) DecodeID(hash string) (int64, error) {
 	if !c.ready() {
 		return 0, ErrInvalidOption
 	}
-	values, err := c.Decode(hash)
+	values, err := c.DecodeUint64(hash)
 	if err != nil {
+		return 0, err
+	}
+	if err := signedRange(values); err != nil {
 		return 0, err
 	}
 	if len(values) != 1 {
 		return 0, fmt.Errorf("%w: it holds %d numbers, not 1", ErrInvalidHash, len(values))
 	}
-	return values[0], nil
+	return int64(values[0]), nil
 }
 
 // payload validates hash and returns the part between its guards: the lottery character and the
