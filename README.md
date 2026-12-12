@@ -218,7 +218,7 @@ The `hashids` package imports only the standard library; `laravelhashids` adds L
 tested on 64-bit platforms; `hashids` also builds and passes its tests on 32-bit platforms.
 
 <!-- kit:counts -->
-61 tests · 332 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+62 tests · 332 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

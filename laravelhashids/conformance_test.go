@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math/big"
 	"os"
 	"slices"
 	"strings"
@@ -46,6 +47,7 @@ var listedButCovered = map[string]bool{}
 // Each has its reason in parity.toml and its line in the README's Differences from PHP. Remove
 // an ability here once the owner lists it.
 var pendingEntries = map[string]bool{
+	"hashids.max-hash-bytes":                         true,
 	"laravel-hashids.config.connection.driver":       true,
 	"laravel-hashids.config.connections.alternative": true,
 	"laravel-hashids.config.merge":                   true,
@@ -182,6 +184,43 @@ func TestBridgeConformance(t *testing.T) {
 		count := tallies[ability]
 		t.Logf("%-52s %3d cases: %d equal, %d with a documented difference, %d partly without a Go call",
 			ability, count.cases, count.strict, count.lenient, count.partial)
+	}
+}
+
+func TestBridgeCompareMaxBytesBoundary(t *testing.T) {
+	b := &bridge{t: t, differences: goDifferences(t)}
+	if !b.allowed(reasonMaxBytes) {
+		t.Fatalf("bridge.allowed(%q) = false, want true", reasonMaxBytes)
+	}
+
+	const limit = 8
+	atLimit := strings.Repeat("a", limit)
+	overLimit := strings.Repeat("a", limit+1)
+
+	// At or below maxBytes: normal matches succeed on all three comparators.
+	strStepAt := fixtureStep{PHP: phpResult{OK: json.RawMessage(`"` + atLimit + `"`)}}
+	if out := b.compareString(strStepAt, limit, func() (string, error) { return atLimit, nil }); out.kind != equal {
+		t.Fatalf("compareString at limit = %+v, want equal", out)
+	}
+	numStep := fixtureStep{PHP: phpResult{OK: json.RawMessage(`[1]`)}}
+	if out := b.compareNumbers(numStep, atLimit, limit, func() ([]*big.Int, error) { return []*big.Int{big.NewInt(1)}, nil }); out.kind != equal {
+		t.Fatalf("compareNumbers at limit = %+v, want equal", out)
+	}
+	hexStep := fixtureStep{PHP: phpResult{OK: json.RawMessage(`"deadbeef"`)}}
+	if out := b.compareHex(hexStep, atLimit, limit, func() (string, error) { return "deadbeef", nil }, func(string) (string, error) { return atLimit, nil }); out.kind != equal {
+		t.Fatalf("compareHex at limit = %+v, want equal", out)
+	}
+
+	// Strictly above maxBytes: ErrTooLong is classified as allowed reasonMaxBytes.
+	strStepOver := fixtureStep{PHP: phpResult{OK: json.RawMessage(`"` + overLimit + `"`)}}
+	if out := b.compareString(strStepOver, limit, func() (string, error) { return "", hashids.ErrTooLong }); out.kind != different || out.reason != reasonMaxBytes || !b.allowed(out.reason) {
+		t.Fatalf("compareString over limit = %+v, want allowed %q", out, reasonMaxBytes)
+	}
+	if out := b.compareNumbers(numStep, overLimit, limit, func() ([]*big.Int, error) { return nil, hashids.ErrTooLong }); out.kind != different || out.reason != reasonMaxBytes || !b.allowed(out.reason) {
+		t.Fatalf("compareNumbers over limit = %+v, want allowed %q", out, reasonMaxBytes)
+	}
+	if out := b.compareHex(hexStep, overLimit, limit, func() (string, error) { return "", hashids.ErrTooLong }, func(string) (string, error) { return overLimit, nil }); out.kind != different || out.reason != reasonMaxBytes || !b.allowed(out.reason) {
+		t.Fatalf("compareHex over limit = %+v, want allowed %q", out, reasonMaxBytes)
 	}
 }
 
